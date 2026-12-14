@@ -1,0 +1,722 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+
+    <title>BidMate – Friends Auction</title>
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+
+    <link rel="stylesheet" href="/static/style.css?v=60">
+    <link rel="manifest" href="/static/manifest.json">
+
+    <meta name="theme-color" content="#694be4">
+</head>
+
+<body>
+
+    <div class="bg-orb orb1"></div>
+    <div class="bg-orb orb2"></div>
+
+    <header>
+        <a class="brand" href="/" onclick="location.reload();return false"><span class="brand-icon">⚡</span> bidmate</a>
+        <span class="tag">FRIENDS AUCTION CLUB</span>
+    </header>
+
+    <main>
+
+        <div class="preferences">
+            <button id="installBtn" class="btn ghost hidden">Install app</button>
+            <button id="themeBtn" class="btn ghost">◐ Theme</button>
+            <button id="soundBtn" class="btn ghost">Sound off</button>
+            <button id="audioSettings" class="btn ghost">♫ Audio settings</button>
+        </div>
+
+
+        <section id="authPanel" class="panel auth-panel">
+
+            <h2>Welcome to BidMate</h2>
+            <p>Choose how to play.</p>
+
+            <div class="auth-tabs">
+                <button class="btn ghost" data-mode="guest">Guest</button>
+                <button class="btn ghost" data-mode="login">Login</button>
+                <button class="btn ghost" data-mode="signup">Sign up</button>
+            </div>
+
+            <form id="authForm">
+
+                <div id="nameField">
+                    <label for="profileName">Your name</label>
+                    <input id="profileName" maxlength="20" autocomplete="nickname">
+                </div>
+
+                <div id="organizationField">
+                    <label for="profileOrganization">Team / Organization Name (optional)</label>
+
+                    <input
+                        id="profileOrganization"
+                        maxlength="50"
+                        placeholder="Team, company or organization"
+                        autocomplete="organization"
+                    >
+                </div>
+
+                <div id="emailFields" class="hidden">
+
+                    <label for="profileEmail">Email</label>
+                    <input id="profileEmail" type="email" autocomplete="email">
+
+                    <label for="profilePassword">Password</label>
+
+                    <div class="password-wrap">
+
+                        <input
+                            id="profilePassword"
+                            type="password"
+                            autocomplete="current-password"
+                        >
+
+                        <button
+                            type="button"
+                            class="password-toggle"
+                            data-password="profilePassword"
+                            aria-controls="profilePassword"
+                            aria-label="Show password"
+                            aria-pressed="false"
+                        ></button>
+
+                    </div>
+
+                </div>
+
+                <div id="avatarField">
+
+                    <label for="profileAvatar">Choose avatar</label>
+
+                    <select id="profileAvatar">
+                        <option>🙂</option>
+                        <option>😎</option>
+                        <option>🦊</option>
+                        <option>🐯</option>
+                        <option>🚀</option>
+                        <option>🎮</option>
+                        <option>👑</option>
+                        <option>🐼</option>
+                    </select>
+
+                </div>
+
+                <button class="btn primary full" id="authSubmit">Continue as guest</button>
+
+                <p id="authError" role="alert"></p>
+
+            </form>
+
+            <div id="googleArea" class="hidden">
+                <div class="auth-divider">or continue with</div>
+                <div id="googleButton"></div>
+                <p id="googleHint" role="status"></p>
+            </div>
+
+        </section>
+
+
+        <div id="profileBar" class="hidden">
+
+            <span id="profileLabel"></span>
+
+            <button id="teamStyleBtn" class="btn ghost">Team style</button>
+            <button id="dashboardBtn" class="btn ghost">History</button>
+            <button id="editOrganization" class="btn ghost">Edit team</button>
+            <button id="logoutBtn" class="btn ghost">Sign out</button>
+
+        </div>
+
+
+        <section id="dashboardPanel" class="panel hidden">
+
+            <h2>My auction history</h2>
+
+            <div id="dashboardContent"></div>
+
+            <button id="closeDashboard" class="btn ghost">Close</button>
+
+        </section>
+
+
+        <section id="home" class="hero hidden">
+
+            <div class="eyebrow">🎉 THE FRIENDS AUCTION GAME</div>
+
+            <h1>Your wishlist.<br><span>Their bids.</span></h1>
+
+            <p class="lead">Turn your friend group into an auction floor. Add your dream items, outbid your buddies and claim the bragging rights.</p>
+
+            <div class="home-grid">
+
+                <article class="panel create-panel">
+
+                    <div class="panel-icon">✦</div>
+
+                    <h2>Create a room</h2>
+                    <p>Host a private auction and invite up to 7 friends.</p>
+
+                    <form id="createForm">
+
+                        <label>Your name</label>
+
+                        <input
+                            id="createName"
+                            maxlength="20"
+                            placeholder="e.g. Shameem"
+                            required
+                        >
+
+                        <div class="form-row">
+
+                            <div>
+                                <label>Starting budget</label>
+
+                                <input
+                                    id="coins"
+                                    type="number"
+                                    min="100"
+                                    value="1000"
+                                >
+                            </div>
+
+                            <div>
+                                <label>Bid increment</label>
+
+                                <input
+                                    id="increment"
+                                    type="number"
+                                    min="1"
+                                    value="50"
+                                >
+                            </div>
+
+                        </div>
+
+                        <label for="auctionMode">Auction mode</label>
+
+                        <select id="auctionMode">
+                            <option value="classic">Classic</option>
+                            <option value="rapid">Rapid</option>
+                            <option value="ipl">IPL-style (individual wallets)</option>
+                            <option value="custom">Custom</option>
+                        </select>
+
+                        <div id="modeInfo" class="mode-info" aria-live="polite"></div>
+
+                        <label class="check-option" for="shuffle">
+                            <input type="checkbox" id="shuffle"><span><b>Random item order</b><small>Shuffle the wishlist before bidding.</small></span>
+                        </label>
+
+                        <label>Room password (optional)</label>
+
+                        <div class="password-wrap">
+
+                            <input
+                                id="roomPassword"
+                                type="password"
+                                maxlength="80"
+                            >
+
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                data-password="roomPassword"
+                                aria-controls="roomPassword"
+                                aria-label="Show password"
+                                aria-pressed="false"
+                            ></button>
+
+                        </div>
+
+                        <label>Virtual currency</label>
+
+                        <select id="currency">
+                            <option>Coins</option>
+                            <option>₹</option>
+                            <option>$</option>
+                            <option>€</option>
+                            <option>£</option>
+                            <option>Gems</option>
+                        </select>
+
+                        <label>Bid timer (seconds)</label>
+
+                        <input
+                            id="duration"
+                            type="number"
+                            min="5"
+                            max="60"
+                            value="15"
+                        >
+
+                        <button class="btn primary full">Create private room <span>→</span></button>
+
+                    </form>
+
+                </article>
+
+
+                <article class="panel join-panel">
+
+                    <div class="panel-icon purple">↗</div>
+
+                    <h2>Join a room</h2>
+                    <p>Got a code from your friend? Jump into their auction.</p>
+
+                    <form id="joinForm">
+
+                        <label>Your name</label>
+
+                        <input
+                            id="joinName"
+                            maxlength="20"
+                            placeholder="Enter your name"
+                            required
+                        >
+
+                        <label>6-character room code</label>
+
+                        <input
+                            id="joinCode"
+                            class="code-input"
+                            maxlength="6"
+                            placeholder="ABC123"
+                            required
+                        >
+
+                        <label>Room password (if required)</label>
+
+                        <div class="password-wrap">
+
+                            <input
+                                id="joinPassword"
+                                type="password"
+                                maxlength="80"
+                            >
+
+                            <button
+                                type="button"
+                                class="password-toggle"
+                                data-password="joinPassword"
+                                aria-controls="joinPassword"
+                                aria-label="Show password"
+                                aria-pressed="false"
+                            ></button>
+
+                        </div>
+
+                        <p id="joinError" role="alert" style="color:#e65b65"></p>
+
+                        <button class="btn dark full">Join the room <span>→</span></button>
+
+                    </form>
+
+                </article>
+
+            </div>
+
+            <div class="feature-row">
+                <span>👥 2–8 players</span><span>🪙 Virtual coins</span><span>⚡ Live bidding</span><span>🏆 Bragging rights</span>
+            </div>
+
+        </section>
+
+
+        <section id="game" class="hidden">
+
+            <div id="connectionStatus" role="status"></div>
+
+            <div class="game-top">
+
+                <div>
+                    <div class="eyebrow">PRIVATE AUCTION ROOM</div>
+                    <h1 class="room-title">Room <span id="roomCode"></span></h1>
+                </div>
+
+                <button class="btn ghost" id="copyCode">▣ Copy invite code</button>
+
+            </div>
+
+
+            <div class="room-layout">
+
+                <aside class="panel sidebar">
+
+                    <div class="section-head">
+                        <h3>Players <span id="playerCount" class="count">0/8</span></h3>
+                        <span class="live-dot"></span>
+                    </div>
+
+                    <div id="players" class="players"></div>
+
+                    <div id="hostControls" class="hidden">
+
+                        <label for="memberTarget">Manage member</label>
+
+                        <select id="memberTarget"></select>
+
+                        <button id="transferBtn" class="btn ghost">Transfer host</button>
+                        <button id="removeBtn" class="btn ghost">Remove</button>
+
+                    </div>
+
+                    <div class="room-settings">
+
+                        <small>ROOM SETTINGS</small>
+
+                        <div>
+                            <span>Starting wallet</span><b id="settingCoins">1,000</b>
+                        </div>
+
+                        <div>
+                            <span>Bid increment</span><b id="settingIncrement">50</b>
+                        </div>
+
+                        <div>
+                            <span>Timer</span><b id="settingDuration">15s</b>
+                        </div>
+
+                    </div>
+
+                    <button id="requestReady" class="btn ghost full hidden">🔔 Request players to finish</button>
+
+                    <button id="startBtn" class="btn primary full hidden">Start auction ⚡</button>
+
+                    <p id="hostHint" class="hint"></p>
+
+                </aside>
+
+
+                <div class="main-column">
+
+                    <div id="lobbyPanel" class="panel">
+
+                        <div class="section-head">
+
+                            <div>
+                                <div class="eyebrow">BEFORE THE BELL</div>
+                                <h2>Build your wishlist</h2>
+                            </div>
+
+                            <span class="pill">LOBBY</span>
+
+                        </div>
+
+                        <p class="muted">Add items you want to put up for auction. Your friends can bid on them. You can bid on their items too!</p>
+
+                        <section id="readinessNotice" class="readiness-notice hidden" role="status">
+
+                            <h3>🔔 Ready to start?</h3>
+
+                            <p>The host is waiting. Have you finished your wishlist?</p>
+
+                            <div class="ready-actions">
+                                <button id="needTime" class="btn ghost">I need more time</button>
+                                <button id="finishNow" class="btn primary">Done, I’m ready</button>
+                            </div>
+
+                        </section>
+
+                        <form id="itemForm" class="item-form">
+
+                            <div class="form-row">
+
+                                <div class="grow">
+
+                                    <label>Item name</label>
+
+                                    <input
+                                        id="itemName"
+                                        placeholder="e.g. Wireless headphones"
+                                        required
+                                        maxlength="60"
+                                    >
+
+                                </div>
+
+                                <div class="price-field">
+
+                                    <label>Minimum bid</label>
+
+                                    <input
+                                        id="itemPrice"
+                                        type="number"
+                                        min="1"
+                                        value="200"
+                                        required
+                                    >
+
+                                </div>
+
+                            </div>
+
+                            <div class="form-row">
+
+                                <div class="grow">
+
+                                    <label>Description (optional)</label>
+
+                                    <input
+                                        id="itemDesc"
+                                        maxlength="200"
+                                        placeholder="A little detail about your wish"
+                                    >
+
+                                </div>
+
+                                <div class="category-field">
+
+                                    <label>Category</label>
+
+                                    <select id="itemCategory">
+                                        <option>Other</option>
+                                        <option>Batter</option>
+                                        <option>Bowler</option>
+                                        <option>All-rounder</option>
+                                        <option>Wicketkeeper</option>
+                                        <option>Gadgets</option>
+                                        <option>Electronics</option>
+                                        <option>Fashion</option>
+                                        <option>Entertainment</option>
+                                        <option>Food</option>
+                                    </select>
+
+                                </div>
+
+                            </div>
+
+                            <label>Image URL (optional)</label>
+
+                            <input id="itemImage" placeholder="https://...">
+
+                            <button class="btn primary">＋ Add to wishlist</button>
+
+                        </form>
+
+                        <button id="readyBtn" class="btn dark">Done adding items</button>
+
+                        <div class="section-head list-heading">
+                            <h3>Room wishlist</h3>
+                            <span id="itemCount" class="count">0 items</span>
+                        </div>
+
+                        <div id="wishlist" class="wishlist"></div>
+
+                    </div>
+
+
+                    <div id="auctionPanel" class="panel hidden">
+
+                        <div class="section-head">
+
+                            <div>
+                                <div class="eyebrow">THE FLOOR IS YOURS</div>
+                                <h2 id="auctionHeading">Live auction</h2>
+                            </div>
+
+                            <span class="pill live-pill">● LIVE</span>
+
+                        </div>
+
+                        <button id="pauseBtn" class="btn ghost hidden">Pause auction</button>
+
+                        <div id="liveItem" class="live-item"></div>
+
+                        <div class="wallet-strip">
+
+                            <div>
+                                <small id="myPurseHint">YOUR REMAINING PURSE</small><strong id="myPurse">—</strong>
+                            </div>
+
+                            <div class="wallet-note">Your purse updates live after every win.</div>
+
+                        </div>
+
+                        <div id="bidControls" class="bid-controls">
+
+                            <div>
+                                <small>YOUR NEXT BID</small><strong id="nextBid">—</strong>
+                            </div>
+
+                            <div class="auction-actions">
+
+                                <input
+                                    id="customBid"
+                                    type="number"
+                                    min="1"
+                                    placeholder="Custom bid (optional)"
+                                >
+
+                                <button id="bidBtn" class="btn primary">Place bid ↗</button>
+
+                                <button id="passBtn" class="btn pass-btn">Pass on this item ↗</button>
+
+                            </div>
+
+                        </div>
+
+                        <div id="passedNotice" class="passed-notice hidden">✋ You passed on this item. Sit this round out — you'll be back for the next one!</div>
+
+                        <div class="section-head purchase-head">
+
+                            <div>
+                                <h3>🏆 Won & purchased items</h3>
+                                <span class="muted">Shared live comparison · visible to everyone</span>
+                            </div>
+
+                            <span class="count" id="purchaseCount">0 wins</span>
+
+                        </div>
+
+                        <div class="purchase-table-wrap">
+
+                            <table class="purchase-table">
+
+                                <thead id="purchaseHead"></thead>
+
+                                <tbody id="purchaseRows">
+                                    <tr>
+                                        <td colspan="4" class="empty-cell">No purchases yet — the first win will appear here.</td>
+                                    </tr>
+                                </tbody>
+
+                            </table>
+
+                        </div>
+
+                        <div id="mobileComparison" class="mobile-comparison"></div>
+
+                        <details class="upcoming">
+                            <summary>Upcoming items</summary>
+                            <div id="upcomingItems"></div>
+                        </details>
+
+                        <div class="pass-list" id="passList">No one has passed yet.</div>
+
+                        <div class="section-head bid-head">
+                            <h3>Recent bids</h3>
+                            <span class="muted">Live updates</span>
+                        </div>
+
+                        <div id="bidHistory" class="bid-history"></div>
+
+                    </div>
+
+
+                    <div id="resultsPanel" class="panel hidden">
+
+                        <div class="eyebrow">AUCTION COMPLETE</div>
+
+                        <h2>That's a wrap! 🎉</h2>
+
+                        <p class="muted">Here is how the room finished.</p>
+
+                        <div id="results"></div>
+
+                        <div id="report"></div>
+
+                        <button id="rematchBtn" class="btn primary full hidden">Play again with same members</button>
+
+                        <button id="homeBtn" class="btn primary full">⌂ Return to Homepage</button>
+
+                        <button id="exportBtn" class="btn ghost">Download results CSV</button>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <details class="panel chat-panel" id="chatPanel">
+
+                <summary>💬 Room chat</summary>
+
+                <div id="chatMessages" role="log"></div>
+
+                <form id="chatForm">
+
+                    <input
+                        id="chatInput"
+                        maxlength="300"
+                        placeholder="Message your friends"
+                        required
+                    >
+
+                    <button class="btn primary">Send</button>
+
+                </form>
+
+            </details>
+
+
+            <div
+                id="passModal"
+                class="modal-backdrop hidden"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="passTitle"
+            >
+
+                <div class="pass-modal-card">
+
+                    <div class="pass-modal-glow"></div>
+
+                    <div class="pass-modal-icon" id="passAvatar">✋</div>
+
+                    <div class="modal-eyebrow">AUCTION UPDATE</div>
+
+                    <h2 id="passTitle">A player has passed</h2>
+
+                    <p id="passMessage">A player is no longer bidding on this item.</p>
+
+                    <button id="passClose" class="btn primary full">Got it</button>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <aside
+            id="winPopup"
+            class="win-popup hidden"
+            role="status"
+            aria-live="polite"
+        >
+
+            <button id="winDismiss" aria-label="Dismiss celebration">×</button>
+
+            <div class="win-trophy">🏆</div>
+
+            <strong>Congratulations! You won!</strong><span id="winItem"></span><b id="winPrice"></b><small id="winBalance"></small>
+
+        </aside>
+
+        <div class="toast" id="toast" role="status"></div>
+
+    </main>
+
+
+    <footer>BIDMATE <span>·</span> JUST FOR FUN. NO REAL MONEY.</footer>
+
+
+    <script src="/static/app.js?v=60"></script>
+    <script src="/static/v5.js?v=60"></script>
+    <script src="/static/audio.js?v=60"></script>
+    <script src="/static/password.js?v=60"></script>
+
+</body>
+
+</html>

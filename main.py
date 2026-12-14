@@ -1,0 +1,863 @@
+import os, asyncio, random, secrets, string, sqlite3, hashlib, hmac
+from contextlib import contextmanager, asynccontextmanager
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException, Header, Depends, Request, Response
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+BASE = Path(__file__).parent
+DB = Path(os.getenv("BIDMATE_DB", str(BASE / "bidmate.db")))
+@asynccontextmanager
+async def lifespan(app):
+    await resume_live_auctions()
+    try:
+        yield
+    finally:
+        tasks = list(timers.values())
+        for task in tasks:
+            task.cancel()
+        if tasks:
+            await asyncio.gather(*tasks, return_exceptions = True)
+        timers.clear()
+        connections.clear()
+
+app = FastAPI(title = "BidMate", version = "6.0.0", lifespan = lifespan, docs_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/docs", redoc_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/redoc", openapi_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/openapi.json")
+from security import security_middleware
+app.middleware("http")(security_middleware)
+app.mount("/static", StaticFiles(directory = BASE / "static"), name = "static")
+connections: dict[str, set[WebSocket]] = {}
+timers: dict[str, asyncio.Task] = {}
+
+
+@contextmanager
+def db():
+    conn = sqlite3.connect(DB, timeout = 10)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db():
+    with db() as c:
+        c.executescript("""
+        CREATE TABLE IF NOT EXISTS rooms(
+          code TEXT PRIMARY KEY, host_id TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'lobby',
+          starting_coins INTEGER NOT NULL DEFAULT 1000, bid_increment INTEGER NOT NULL DEFAULT 50,
+          duration INTEGER NOT NULL DEFAULT 15, created_at TEXT NOT NULL,
+          auction_ends_at TEXT, currency TEXT DEFAULT 'Coins', round INTEGER DEFAULT 1
+        );
+        CREATE TABLE IF NOT EXISTS players(
+          id TEXT PRIMARY KEY, room_code TEXT NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL,
+          balance INTEGER NOT NULL, joined_at TEXT NOT NULL, token TEXT NOT NULL, ready INTEGER DEFAULT 0,
+          FOREIGN KEY(room_code) REFERENCES rooms(code) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS items(
+          id TEXT PRIMARY KEY, room_code TEXT NOT NULL, owner_id TEXT NOT NULL, name TEXT NOT NULL,
+          description TEXT DEFAULT '', category TEXT DEFAULT 'Other', image_url TEXT DEFAULT '',
+          min_bid INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', winner_id TEXT,
+          final_price INTEGER, winner_balance INTEGER, position INTEGER NOT NULL DEFAULT 0,
+          FOREIGN KEY(room_code) REFERENCES rooms(code) ON DELETE CASCADE
+        );
+        CREATE TABLE IF NOT EXISTS bids(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, item_id TEXT NOT NULL, player_id TEXT NOT NULL,
+          amount INTEGER NOT NULL, created_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS item_passes(
+          item_id TEXT NOT NULL, player_id TEXT NOT NULL, created_at TEXT NOT NULL,
+          PRIMARY KEY(item_id, player_id)
+        );
+        """)
+        c.executescript("""CREATE TABLE IF NOT EXISTS accounts(id TEXT PRIMARY KEY, name TEXT NOT NULL, email TEXT UNIQUE, salt TEXT, password TEXT, token TEXT UNIQUE NOT NULL, avatar TEXT NOT NULL, guest INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS chat(id INTEGER PRIMARY KEY AUTOINCREMENT, room_code TEXT, name TEXT, message TEXT, created_at TEXT);""")
+        c.execute("CREATE TABLE IF NOT EXISTS google_accounts(subject TEXT PRIMARY KEY, account_id TEXT UNIQUE NOT NULL REFERENCES accounts(id))")
+        for table in ("accounts", "players", "chat"):
+            if "organization" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN organization TEXT NOT NULL DEFAULT ''")
+        if "paused_seconds" not in {r[1] for r in c.execute("PRAGMA table_info(rooms)")}:
+            c.execute("ALTER TABLE rooms ADD COLUMN paused_seconds REAL DEFAULT 0")
+        for table, fields in {"rooms":{"mode":"TEXT DEFAULT 'classic'", "shuffle":"INTEGER DEFAULT 0", "password_hash":"TEXT DEFAULT ''", "generation":"INTEGER DEFAULT 1"}, "players":{"readiness_request":"TEXT DEFAULT ''", "account_id":"TEXT DEFAULT ''", "team_color":"TEXT DEFAULT '#694be4'", "team_logo":"TEXT DEFAULT ''"}, "accounts":{"team_color":"TEXT DEFAULT '#694be4'", "team_logo":"TEXT DEFAULT ''"}}.items():
+            existing = {r[1] for r in c.execute(f"PRAGMA table_info({table})")}
+            for key, definition in fields.items():
+                if key not in existing:
+                    c.execute(f"ALTER TABLE {table} ADD COLUMN {key} {definition}")
+        c.execute("CREATE TABLE IF NOT EXISTS auction_archive(code TEXT, generation INTEGER, account_id TEXT, summary TEXT, PRIMARY KEY(code,generation,account_id))")
+        for table in ("accounts", "players"):
+            if "expires_at" not in {r[1] for r in c.execute(f"PRAGMA table_info({table})")}:
+                c.execute(f"ALTER TABLE {table} ADD COLUMN expires_at TEXT")
+                c.execute(f"UPDATE {table} SET expires_at=datetime('now','+7 days')")
+            c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_expiry_insert AFTER INSERT ON {table} BEGIN UPDATE {table} SET expires_at=datetime('now','+7 days') WHERE id=NEW.id; END")
+            c.execute(f"CREATE TRIGGER IF NOT EXISTS {table}_expiry_rotate AFTER UPDATE OF token ON {table} BEGIN UPDATE {table} SET expires_at=datetime('now','+7 days') WHERE id=NEW.id; END")
+        c.execute("CREATE INDEX IF NOT EXISTS bids_item_idx ON bids(item_id,id)")
+        c.execute("CREATE INDEX IF NOT EXISTS players_room_idx ON players(room_code)")
+        c.execute("CREATE INDEX IF NOT EXISTS items_room_idx ON items(room_code,position)")
+        c.execute("CREATE INDEX IF NOT EXISTS chat_room_idx ON chat(room_code,id)")
+        cols = {r[1] for r in c.execute("PRAGMA table_info(rooms)")}
+        if "auction_ends_at" not in cols:
+            c.execute("ALTER TABLE rooms ADD COLUMN auction_ends_at TEXT")
+
+
+init_db()
+
+
+def now_utc():
+    return datetime.now(timezone.utc)
+
+
+def iso(dt):
+    return dt.isoformat()
+
+
+def rowdict(row):
+    return dict(row) if row else None
+
+
+def get_room(code):
+    with db() as c:
+        return rowdict(c.execute("SELECT * FROM rooms WHERE code=?", (code.upper(),)).fetchone())
+
+
+def active_bids(c, item_id):
+    return c.execute("""SELECT b.id,b.item_id,b.player_id,b.amount,b.created_at,p.name,p.avatar,p.organization
+        FROM bids b JOIN players p ON p.id=b.player_id
+        WHERE b.item_id=? AND b.player_id NOT IN (SELECT player_id FROM item_passes WHERE item_id=?)
+        ORDER BY b.amount DESC,b.id DESC""", (item_id, item_id)).fetchall()
+
+
+def snapshot(code):
+    with db() as c:
+        room = rowdict(c.execute("SELECT * FROM rooms WHERE code=?", (code.upper(),)).fetchone())
+        if not room:
+            return None
+        players = [dict(x) for x in c.execute("SELECT id,name,avatar,balance,ready,readiness_request,organization,team_color,team_logo FROM players WHERE room_code=? ORDER BY joined_at", (code.upper(),))]
+        items = [dict(x) for x in c.execute("SELECT * FROM items WHERE room_code=? ORDER BY position", (code.upper(),))]
+        pmap = {p["id"]: p for p in players}
+        for item in items:
+            item["owner_name"] = pmap.get(item["owner_id"], {}).get("name", "Unknown")
+            item["winner_name"] = pmap.get(item["winner_id"], {}).get("name")
+            item["owner_organization"] = pmap.get(item["owner_id"], {}).get("organization", "")
+            item["winner_organization"] = pmap.get(item["winner_id"], {}).get("organization", "")
+            item["winner_balance"] = item.get("winner_balance")
+            item["bids"] = [dict(b) for b in c.execute(
+                "SELECT b.id,b.amount,b.created_at,b.player_id,p.name,p.avatar,p.organization FROM bids b JOIN players p ON p.id=b.player_id WHERE b.item_id=? ORDER BY b.id DESC LIMIT 12",
+                (item["id"],))]
+            item["passes"] = [dict(x) for x in c.execute(
+                "SELECT ip.player_id,ip.created_at,p.name,p.avatar,p.organization FROM item_passes ip JOIN players p ON p.id=ip.player_id WHERE ip.item_id=? ORDER BY ip.created_at",
+                (item["id"],))]
+            eligible = active_bids(c, item["id"])
+            item["current_bid"] = eligible[0]["amount"] if eligible else None
+            item["current_bidder_id"] = eligible[0]["player_id"] if eligible else None
+            item["current_bidder_name"] = eligible[0]["name"] if eligible else None
+            item["current_bidder_organization"] = eligible[0]["organization"] if eligible else ""
+        room.pop("password_hash", None)
+        deadline = room.get("auction_ends_at")
+        remaining = None
+        if room["status"] == "paused":
+            remaining = int(room["paused_seconds"] + .999)
+        if room["status"] == "live" and deadline:
+            try:
+                remaining = max(0, int((datetime.fromisoformat(deadline) - now_utc()).total_seconds() + 0.999))
+            except (TypeError, ValueError):
+                remaining = 0
+        sold = []
+        for item in items:
+            if item["status"] == "sold":
+                sold.append({"item_id": item["id"], "item_name": item["name"], "winner_id": item["winner_id"],
+                             "winner_name": item["winner_name"], "winner_organization": item["winner_organization"], "final_price": item["final_price"],
+                             "winner_balance": item["winner_balance"]})
+        return {"room": room, "players": players, "items": items, "auction_remaining": remaining, "purchases": sold, "chat": [dict(x) for x in c.execute("SELECT * FROM (SELECT * FROM chat WHERE room_code=? ORDER BY id DESC LIMIT 60) ORDER BY id", (code.upper(),))]}
+
+
+async def broadcast(code):
+    data = snapshot(code)
+    if not data:
+        return
+    dead = []
+    for ws in list(connections.get(code.upper(), set())):
+        try:
+            await ws.send_json({"type": "state", "data": data})
+        except Exception:
+            dead.append(ws)
+    for ws in dead:
+        connections.get(code.upper(), set()).discard(ws)
+
+
+def set_deadline(c, code):
+    room = c.execute("SELECT duration FROM rooms WHERE code=?", (code,)).fetchone()
+    deadline = iso(now_utc() + timedelta(seconds = room["duration"]))
+    c.execute("UPDATE rooms SET auction_ends_at=? WHERE code=?", (deadline, code))
+
+
+def close_item(c, code, item_id, winner = None):
+    """Close a live item, charge the eligible winner, and activate the next item."""
+    if winner:
+        c.execute("UPDATE items SET status='sold',winner_id=?,final_price=? WHERE id=?", (winner["player_id"], winner["amount"], item_id))
+        c.execute("UPDATE players SET balance=balance-? WHERE id=?", (winner["amount"], winner["player_id"]))
+        c.execute("UPDATE items SET winner_balance=(SELECT balance FROM players WHERE id=?) WHERE id=?", (winner["player_id"], item_id))
+    else:
+        round_no = c.execute("SELECT round FROM rooms WHERE code=?", (code,)).fetchone()[0]
+        c.execute("UPDATE items SET status=?,winner_id=NULL,final_price=NULL WHERE id=?", ("retry" if round_no == 1 else "unsold", item_id))
+    nxt = c.execute("SELECT id FROM items WHERE room_code=? AND status='pending' ORDER BY position LIMIT 1", (code,)).fetchone()
+    if not nxt and c.execute("SELECT round FROM rooms WHERE code=?", (code,)).fetchone()[0] == 1:
+        if c.execute("SELECT 1 FROM items WHERE room_code=? AND status='retry'", (code,)).fetchone():
+            c.execute("UPDATE rooms SET round=2 WHERE code=?", (code,))
+        for row in c.execute("SELECT id FROM items WHERE room_code=? AND status='retry'", (code,)).fetchall():
+            c.execute("DELETE FROM bids WHERE item_id=?", (row[0],))
+            c.execute("DELETE FROM item_passes WHERE item_id=?", (row[0],))
+        c.execute("UPDATE items SET status='pending' WHERE room_code=? AND status='retry'", (code,))
+        nxt = c.execute("SELECT id FROM items WHERE room_code=? AND status='pending' ORDER BY position LIMIT 1", (code,)).fetchone()
+    if nxt:
+        c.execute("UPDATE items SET status='live' WHERE id=?", (nxt["id"],))
+        set_deadline(c, code)
+    else:
+        c.execute("UPDATE rooms SET status='finished',auction_ends_at=NULL WHERE code=?", (code,))
+        archive_room(c, code)
+    return nxt["id"] if nxt else None
+
+
+async def advance_auction(code, item_id, winner = None):
+    with db() as c:
+        current = c.execute("SELECT status FROM items WHERE id=? AND room_code=?", (item_id, code)).fetchone()
+        room = c.execute("SELECT auction_ends_at,status FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room or room["status"] != "live" or datetime.fromisoformat(room["auction_ends_at"]) > now_utc():
+            return
+        if not current or current["status"] != "live":
+            return
+        bids = active_bids(c, item_id)
+        next_id = close_item(c, code, item_id, bids[0] if bids else None)
+    await broadcast(code)
+    if next_id:
+        start_clock(code, next_id)
+
+
+def start_clock(code, item_id):
+    old = timers.get(code)
+    if old and old is not asyncio.current_task() and not old.done():
+        old.cancel()
+    timers[code] = asyncio.create_task(auction_clock(code, item_id))
+
+
+async def auction_clock(code, item_id):
+    try:
+        while True:
+            data = snapshot(code)
+            if not data or data["room"]["status"] != "live":
+                return
+            live = next((x for x in data["items"] if x["status"] == "live"), None)
+            if not live or live["id"] != item_id:
+                return
+            await broadcast(code)
+            remaining = data["auction_remaining"] or 0
+            if remaining <= 0:
+                eligible = None
+                with db() as c:
+                    bids = active_bids(c, item_id)
+                    if bids:
+                        eligible = {"player_id": bids[0]["player_id"], "amount": bids[0]["amount"]}
+                await advance_auction(code, item_id, eligible)
+                if timers.get(code) is not asyncio.current_task():
+                    return
+            await asyncio.sleep(min(1, max(0.1, remaining)))
+    except asyncio.CancelledError:
+        return
+
+
+class CreateRoom(BaseModel):
+    mode: str = "classic"
+    shuffle: bool = False
+    password: str = Field(default = "", max_length = 80)
+    organization: str = Field(default = "", max_length = 50)
+    name: str = Field(min_length = 1, max_length = 20)
+    avatar: str = "😎"
+    starting_coins: int = Field(default = 1000, ge = 100, le = 100000)
+    bid_increment: int = Field(default = 50, ge = 1, le = 10000)
+    duration: int = Field(default = 15, ge = 5, le = 60)
+    currency: str = "Coins"
+
+
+class JoinRoom(BaseModel):
+    password: str = Field(default = "", max_length = 80)
+    organization: str = Field(default = "", max_length = 50)
+    name: str = Field(min_length = 1, max_length = 20)
+    avatar: str = "🙂"
+
+
+class AddItem(BaseModel):
+    name: str = Field(min_length = 1, max_length = 60)
+    description: str = Field(default = "", max_length = 200)
+    category: str = "Other"
+    image_url: str = ""
+    min_bid: int = Field(ge = 1, le = 1000000)
+
+
+def authenticate(code: str, authorization: str = Header(default = "")):
+    token = authorization.removeprefix("Bearer ")
+    with db() as c:
+        row = c.execute("SELECT id FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code.upper(), token)).fetchone()
+    if not row:
+        raise HTTPException(401, "Invalid player session.")
+    return row[0]
+
+
+def clean_name(name):
+    name = " ".join(name.split())
+    if not name:
+        raise HTTPException(400, "Name cannot be blank.")
+    return name
+
+@app.get("/healthz")
+def health():
+    with db() as c:
+        c.execute("SELECT 1").fetchone()
+    return {"status": "ok", "version": "6.0.0"}
+
+
+@app.get("/")
+def home():
+    return FileResponse(BASE / "static" / "index.html")
+
+
+@app.post("/api/rooms")
+async def create_room(payload: CreateRoom, authorization: str = Header(default = "")):
+    code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+    player_id = secrets.token_urlsafe(12)
+    token = secrets.token_urlsafe(32)
+    name = clean_name(payload.name)
+    if payload.mode not in ("classic", "rapid", "ipl", "custom"):
+        raise HTTPException(400, "Invalid mode")
+    if payload.currency not in ("Coins", "₹", "$", "€", "£", "Gems"):
+        raise HTTPException(400, "Invalid currency.")
+    with db() as c:
+        while c.execute("SELECT 1 FROM rooms WHERE code=?", (code,)).fetchone():
+            code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
+        c.execute("INSERT INTO rooms(code,host_id,status,starting_coins,bid_increment,duration,created_at,currency) VALUES(?,?,?,?,?,?,?,?)",
+                  (code, player_id, "lobby", payload.starting_coins, payload.bid_increment, payload.duration, iso(now_utc()), payload.currency))
+        c.execute("INSERT INTO players(id,room_code,name,avatar,balance,joined_at,token,organization) VALUES(?,?,?,?,?,?,?,?)",
+                  (player_id, code, name, payload.avatar, payload.starting_coins, iso(now_utc()), token, " ".join(payload.organization.split())))
+        c.execute("UPDATE rooms SET mode=?,shuffle=?,password_hash=? WHERE code=?", (payload.mode, int(payload.shuffle), room_password(payload.password), code))
+        link_account(c, player_id, authorization)
+    return {"code": code, "player_id": player_id, "token": token, "state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/join")
+async def join_room(code: str, payload: JoinRoom, authorization: str = Header(default = "")):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room:
+            raise HTTPException(404, "Room code not found.")
+        if room["status"] != "lobby":
+            raise HTTPException(400, "This auction has already started.")
+        if room["password_hash"] and not check_room_password(payload.password, room["password_hash"]):
+            raise HTTPException(403, "Incorrect room password")
+        count = c.execute("SELECT COUNT(*) n FROM players WHERE room_code=?", (code,)).fetchone()["n"]
+        if count >= 8:
+            raise HTTPException(400, "Room is full (maximum 8 players).")
+        name = clean_name(payload.name)
+        if any(r[0].casefold() == name.casefold() for r in c.execute("SELECT name FROM players WHERE room_code=?", (code,))):
+            raise HTTPException(409, "Name already taken.")
+        if now_utc() - datetime.fromisoformat(room["created_at"]) > timedelta(days = 1):
+            raise HTTPException(400, "Inactive invite code.")
+        pid = secrets.token_urlsafe(12)
+        token = secrets.token_urlsafe(32)
+        c.execute("INSERT INTO players(id,room_code,name,avatar,balance,joined_at,token,organization) VALUES(?,?,?,?,?,?,?,?)",
+                  (pid, code, name, payload.avatar, room["starting_coins"], iso(now_utc()), token, " ".join(payload.organization.split())))
+        link_account(c, pid, authorization)
+    await broadcast(code)
+    return {"code": code, "player_id": pid, "token": token, "state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/items")
+async def add_item(code: str, payload: AddItem, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room:
+            raise HTTPException(404, "Room not found.")
+        if room["status"] != "lobby":
+            raise HTTPException(400, "Wishlist is locked after the auction starts.")
+        player = c.execute("SELECT id FROM players WHERE id=? AND room_code=?", (player_id, code)).fetchone()
+        if not player:
+            raise HTTPException(403, "Player does not belong to this room.")
+        name = clean_name(payload.name)
+        if any(r[0].casefold() == name.casefold() for r in c.execute("SELECT name FROM items WHERE room_code=?", (code,))):
+            raise HTTPException(409, "Item already exists in this room.")
+        c.execute("UPDATE players SET ready=0 WHERE id=?", (player_id,))
+        count = c.execute("SELECT COUNT(*) n FROM items WHERE room_code=?", (code,)).fetchone()["n"]
+        iid = secrets.token_urlsafe(10)
+        c.execute("INSERT INTO items(id,room_code,owner_id,name,description,category,image_url,min_bid,position) VALUES(?,?,?,?,?,?,?,?,?)",
+                  (iid, code, player_id, name, payload.description, payload.category, payload.image_url, payload.min_bid, count))
+    await broadcast(code)
+    return {"state": snapshot(code)}
+
+
+@app.delete("/api/rooms/{code}/items/{item_id}")
+async def delete_item(code: str, item_id: str, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        item = c.execute("SELECT * FROM items WHERE id=? AND room_code=?", (item_id, code)).fetchone()
+        room = c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()
+        if not item or not room:
+            raise HTTPException(404, "Item not found.")
+        if room["status"] != "lobby" or item["owner_id"] != player_id:
+            raise HTTPException(403, "You cannot remove this item.")
+        c.execute("DELETE FROM items WHERE id=?", (item_id,))
+        c.execute("UPDATE players SET ready=0 WHERE id=?", (player_id,))
+    await broadcast(code)
+    return {"state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/start")
+async def start_auction(code: str, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room:
+            raise HTTPException(404, "Room not found.")
+        if room["status"] != "lobby":
+            raise HTTPException(409, "Auction already started or completed.")
+        if room["host_id"] != player_id:
+            raise HTTPException(403, "Only the host can start the auction.")
+        n = c.execute("SELECT COUNT(*) n FROM players WHERE room_code=?", (code,)).fetchone()["n"]
+        items = c.execute("SELECT COUNT(*) n FROM items WHERE room_code=?", (code,)).fetchone()["n"]
+        if n < 2:
+            raise HTTPException(400, "At least 2 players are required.")
+        if c.execute("SELECT 1 FROM players WHERE room_code=? AND id!=? AND ready=0", (code, player_id)).fetchone():
+            raise HTTPException(409, "Wait for all members to finish their wishlists.")
+        if items < 1:
+            raise HTTPException(400, "Add at least one wishlist item.")
+        c.execute("UPDATE rooms SET status='live' WHERE code=?", (code,))
+        c.execute("UPDATE items SET status='pending' WHERE room_code=?", (code,))
+        if room["shuffle"]:
+            ids = [x[0] for x in c.execute("SELECT id FROM items WHERE room_code=?", (code,))]
+            random.shuffle(ids)
+            for pos, i in enumerate(ids):
+                c.execute("UPDATE items SET position=? WHERE id=?", (pos, i))
+        first = c.execute("SELECT id FROM items WHERE room_code=? ORDER BY position LIMIT 1", (code,)).fetchone()
+        c.execute("UPDATE items SET status='live' WHERE id=?", (first["id"],))
+        set_deadline(c, code)
+    start_clock(code, first["id"])
+    await broadcast(code)
+    return {"state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/bid")
+async def place_bid(code: str, amount: int, item_id: str, round_no: int, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room or room["status"] != "live":
+            raise HTTPException(400, "No live auction.")
+        player = c.execute("SELECT * FROM players WHERE id=? AND room_code=?", (player_id, code)).fetchone()
+        if not player:
+            raise HTTPException(403, "Player not in this room.")
+        item = c.execute("SELECT * FROM items WHERE room_code=? AND status='live'", (code,)).fetchone()
+        if not item or item["id"] != item_id or room["round"] != round_no:
+            raise HTTPException(409, "Auction item has changed.")
+        if c.execute("SELECT 1 FROM item_passes WHERE item_id=? AND player_id=?", (item["id"], player_id)).fetchone():
+            raise HTTPException(403, "You passed on this item and cannot bid again until the next item.")
+        if room["auction_ends_at"] and datetime.fromisoformat(room["auction_ends_at"]) <= now_utc():
+            raise HTTPException(400, "The bidding timer has ended.")
+        bids = active_bids(c, item["id"])
+        if bids and bids[0]["player_id"] == player_id:
+            raise HTTPException(409, "You are already leading.")
+        minimum = item["min_bid"] if not bids else bids[0]["amount"] + room["bid_increment"]
+        if amount < minimum:
+            raise HTTPException(400, f"Bid must be at least {minimum}.")
+        if amount > player["balance"]:
+            raise HTTPException(400, "Your remaining purse is too low for this bid.")
+        c.execute("INSERT INTO bids(item_id,player_id,amount,created_at) VALUES(?,?,?,?)",
+                  (item["id"], player_id, amount, iso(now_utc())))
+        set_deadline(c, code)
+        total_players = c.execute("SELECT COUNT(*) n FROM players WHERE room_code=?", (code,)).fetchone()["n"]
+        passed_players = c.execute("SELECT COUNT(*) n FROM item_passes WHERE item_id=?", (item["id"],)).fetchone()["n"]
+        # If everyone else has passed, the final interested bidder wins immediately after bidding.
+        if total_players - passed_players == 1:
+            next_id = close_item(c, code, item["id"], {"player_id": player_id, "amount": amount})
+        else:
+            next_id = None
+    await broadcast(code)
+    if next_id:
+        start_clock(code, next_id)
+    return {"state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/pass")
+async def pass_item(code: str, item_id: str, round_no: int, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    next_id = None
+    result = "passed"
+    with db() as c:
+        room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if not room or room["status"] != "live":
+            raise HTTPException(400, "There is no live auction to pass on.")
+        player = c.execute("SELECT id FROM players WHERE id=? AND room_code=?", (player_id, code)).fetchone()
+        if not player:
+            raise HTTPException(403, "Player not in this room.")
+        item = c.execute("SELECT * FROM items WHERE room_code=? AND status='live'", (code,)).fetchone()
+        if not item or item["id"] != item_id or room["round"] != round_no:
+            raise HTTPException(409, "Auction item has changed.")
+        if room["auction_ends_at"] and datetime.fromisoformat(room["auction_ends_at"]) <= now_utc():
+            raise HTTPException(400, "The bidding timer has ended. The result is being finalized.")
+        if c.execute("SELECT 1 FROM item_passes WHERE item_id=? AND player_id=?", (item["id"], player_id)).fetchone():
+            raise HTTPException(409, "You have already passed on this item.")
+        bids = active_bids(c, item["id"])
+        if bids and bids[0]["player_id"] == player_id:
+            raise HTTPException(409, "You are the highest bidder. You cannot pass until another player outbids you.")
+        c.execute("INSERT INTO item_passes(item_id,player_id,created_at) VALUES(?,?,?)", (item["id"], player_id, iso(now_utc())))
+        total = c.execute("SELECT COUNT(*) n FROM players WHERE room_code=?", (code,)).fetchone()["n"]
+        passed = c.execute("SELECT COUNT(*) n FROM item_passes WHERE item_id=?", (item["id"],)).fetchone()["n"]
+        remaining_players = total - passed
+        eligible = active_bids(c, item["id"])
+        # When only the current highest bidder remains interested, award it immediately.
+        if remaining_players == 0:
+            next_id = close_item(c, code, item["id"], None)
+            result = "unsold"
+        elif remaining_players == 1 and eligible and eligible[0]["player_id"] not in [x["player_id"] for x in c.execute("SELECT player_id FROM item_passes WHERE item_id=?", (item["id"],)).fetchall()]:
+            next_id = close_item(c, code, item["id"], {"player_id": eligible[0]["player_id"], "amount": eligible[0]["amount"]})
+            result = "sold"
+    await broadcast(code)
+    if next_id:
+        start_clock(code, next_id)
+    elif result in ("sold", "unsold"):
+        # If no next item, close_item already marked the room finished.
+        pass
+    return {"result": result, "state": snapshot(code)}
+
+
+@app.websocket("/ws/{code}")
+async def websocket_endpoint(ws: WebSocket, code: str):
+    code = code.upper()
+    with db() as c:
+        authorized = c.execute("SELECT 1 FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code, ws.query_params.get("token", ""))).fetchone()
+    if not authorized:
+        await ws.close(code = 1008)
+        return
+    origin = ws.headers.get("origin")
+    if (os.getenv("BIDMATE_PUBLIC") == "1" and origin != "https://" + ws.headers.get("host", "")) or (origin and origin.split("://", 1)[ - 1] != ws.headers.get("host")):
+        await ws.close(code = 1008)
+        return
+    await ws.accept()
+    connections.setdefault(code, set()).add(ws)
+    await ws.send_json({"type": "state", "data": snapshot(code)})
+    try:
+        while True:
+            try:
+                await asyncio.wait_for(ws.receive_text(), timeout = 30)
+            except asyncio.TimeoutError:
+                pass
+            with db() as c:
+                valid = c.execute("SELECT 1 FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code, ws.query_params.get("token", ""))).fetchone()
+            if not valid:
+                await ws.close(code = 1008)
+                break
+    except WebSocketDisconnect:
+        pass
+    finally:
+        connections.get(code, set()).discard(ws)
+
+
+@app.get("/api/rooms/{code}")
+def get_room_state(code: str, player_id: str = Depends(authenticate)):
+    data = snapshot(code.upper())
+    if not data:
+        raise HTTPException(404, "Room not found.")
+    return data
+
+
+async def resume_live_auctions():
+    with db() as c:
+        live = c.execute("SELECT r.code,i.id,r.auction_ends_at FROM rooms r JOIN items i ON i.room_code=r.code AND i.status='live' WHERE r.status='live'").fetchall()
+        for row in live:
+            if not row["auction_ends_at"]:
+                set_deadline(c, row["code"])
+            start_clock(row["code"], row["id"])
+
+@app.post("/api/rooms/{code}/ready")
+async def ready(code: str, value: bool, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        if c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()[0] != "lobby":
+            raise HTTPException(409, "Wishlist locked.")
+        c.execute("UPDATE players SET ready=?,readiness_request='' WHERE id=?", (int(value), player_id))
+    await broadcast(code)
+    return {"state": snapshot(code)}
+
+
+@app.post("/api/rooms/{code}/request-ready")
+async def request_ready(code: str, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT host_id,status FROM rooms WHERE code=?", (code,)).fetchone()
+        if room["host_id"] != player_id:
+            raise HTTPException(403, "Only the host can request readiness.")
+        if room["status"] != "lobby":
+            raise HTTPException(409, "Auction already started.")
+        c.execute("UPDATE players SET readiness_request='requested' WHERE room_code=? AND id!=? AND ready=0 AND readiness_request!='requested'", (code, player_id))
+    await broadcast(code)
+    return {"ok": True}
+
+@app.post("/api/rooms/{code}/readiness-response")
+async def readiness_response(code: str, done: bool, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        room = c.execute("SELECT host_id,status FROM rooms WHERE code=?", (code,)).fetchone()
+        if room["status"] != "lobby" or room["host_id"] == player_id:
+            raise HTTPException(409, "Readiness response unavailable.")
+        result = c.execute("UPDATE players SET ready=?,readiness_request=? WHERE id=? AND room_code=? AND readiness_request='requested'", (int(done), '' if done else 'waiting', player_id, code))
+        if not result.rowcount:
+            raise HTTPException(409, "No pending request.")
+    await broadcast(code)
+    return {"ok": True}
+
+
+class ProfileInput(BaseModel):
+    organization: str = Field(default = "", max_length = 50)
+    name: str = Field(default = "", max_length = 20)
+    email: str = Field(default = "", max_length = 254)
+    password: str = Field(default = "", max_length = 128)
+    avatar: str = Field(default = "🙂", max_length = 12)
+
+def password_hash(password, salt):
+    return hashlib.scrypt(password.encode(), salt = bytes.fromhex(salt), n = 16384, r = 8, p = 1).hex()
+
+def public_profile(row):
+    return {k: row[k] for k in ("id", "name", "avatar", "guest", "token", "organization", "team_color", "team_logo")}
+
+@app.post("/api/profile/{mode}")
+def profile_create(mode: str, payload: ProfileInput):
+    email = payload.email.strip().lower()
+    with db() as c:
+        if mode == "login":
+            row = c.execute("SELECT * FROM accounts WHERE email=?", (email,)).fetchone()
+            if not row or not row["password"] or not row["salt"] or not hmac.compare_digest(row["password"], password_hash(payload.password, row["salt"])):
+                raise HTTPException(401, "Invalid email or password.")
+            token = secrets.token_urlsafe(32)
+            c.execute("UPDATE accounts SET token=? WHERE id=?", (token, row["id"]))
+            return public_profile(c.execute("SELECT * FROM accounts WHERE id=?", (row["id"],)).fetchone())
+        if mode not in ("guest", "signup"):
+            raise HTTPException(404, "Unknown action")
+        name = clean_name(payload.name)
+        if mode == "signup" and ("@" not in email or len(payload.password) < 8):
+            raise HTTPException(400, "Enter an email and a password of at least 8 characters.")
+        if mode == "signup" and c.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
+            raise HTTPException(409, "Email already registered.")
+        uid, token, salt = secrets.token_urlsafe(12), secrets.token_urlsafe(32), secrets.token_hex(16)
+        c.execute("INSERT INTO accounts(id,name,email,salt,password,token,avatar,guest) VALUES(?,?,?,?,?,?,?,?)", (uid, name, email if mode == "signup" else None, salt, password_hash(payload.password, salt) if mode == "signup" else None, token, payload.avatar, int(mode == "guest")))
+        c.execute("UPDATE accounts SET organization=? WHERE id=?", (" ".join(payload.organization.split()), uid))
+        return public_profile(c.execute("SELECT * FROM accounts WHERE id=?", (uid,)).fetchone())
+
+@app.get("/api/profile")
+def profile_get(authorization: str = Header(default = "")):
+    with db() as c:
+        row = c.execute("SELECT * FROM accounts WHERE token=? AND expires_at>datetime('now')", (authorization.removeprefix("Bearer "),)).fetchone()
+        if not row:
+            raise HTTPException(401, "Sign in again.")
+        return public_profile(row)
+
+@app.post("/api/profile/logout")
+def profile_logout(authorization: str = Header(default = "")):
+    with db() as c:
+        c.execute("UPDATE accounts SET token=? WHERE token=?", (secrets.token_urlsafe(32), authorization.removeprefix("Bearer ")))
+    return {"ok":True}
+
+class OrganizationInput(BaseModel):
+    organization: str = Field(default = "", max_length = 50)
+
+@app.patch("/api/profile/organization")
+def profile_organization(payload: OrganizationInput, authorization: str = Header(default = "")):
+    with db() as c:
+        row = c.execute("SELECT * FROM accounts WHERE token=? AND expires_at>datetime('now')", (authorization.removeprefix("Bearer "),)).fetchone()
+        if not row:
+            raise HTTPException(401, "Sign in again.")
+        c.execute("UPDATE accounts SET organization=? WHERE id=?", (" ".join(payload.organization.split()), row["id"]))
+        return public_profile(c.execute("SELECT * FROM accounts WHERE id=?", (row["id"],)).fetchone())
+
+class ChatInput(BaseModel):
+    message: str = Field(min_length = 1, max_length = 300)
+
+@app.post("/api/rooms/{code}/chat")
+async def chat_send(code: str, payload: ChatInput, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        member = c.execute("SELECT name,organization FROM players WHERE id=?", (player_id,)).fetchone()
+        c.execute("INSERT INTO chat(room_code,name,message,created_at,organization) VALUES(?,?,?,?,?)", (code, member["name"], clean_name(payload.message), iso(now_utc()), member["organization"]))
+    await broadcast(code)
+    return {"ok":True}
+
+@app.post("/api/rooms/{code}/control/{action}")
+async def room_control(code: str, action: str, target: str = "", player_id: str = Depends(authenticate)):
+    code = code.upper()
+    next_id = None
+    revoked = None
+    with db() as c:
+        room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if room["host_id"] != player_id:
+            raise HTTPException(403, "Host only.")
+        if action in ("transfer", "remove"):
+            member = c.execute("SELECT * FROM players WHERE room_code=? AND id=?", (code, target)).fetchone()
+            if not member or target == player_id:
+                raise HTTPException(400, "Choose another member.")
+            if action == "transfer":
+                c.execute("UPDATE rooms SET host_id=? WHERE code=?", (target, code))
+            else:
+                if room["status"] != "lobby":
+                    raise HTTPException(409, "Remove members before starting the auction.")
+                revoked = member["token"]
+                c.execute("DELETE FROM items WHERE owner_id=? AND room_code=?", (target, code))
+                c.execute("DELETE FROM players WHERE id=?", (target,))
+        elif action == "pause" and room["status"] == "live":
+            remaining = (datetime.fromisoformat(room["auction_ends_at"]) - now_utc()).total_seconds()
+            if remaining <= 0:
+                raise HTTPException(409, "Item is closing.")
+            c.execute("UPDATE rooms SET status='paused',paused_seconds=? WHERE code=?", (remaining, code))
+        elif action == "resume" and room["status"] == "paused":
+            c.execute("UPDATE rooms SET status='live',auction_ends_at=? WHERE code=?", (iso(now_utc() + timedelta(seconds = room["paused_seconds"])), code))
+            next_id = c.execute("SELECT id FROM items WHERE room_code=? AND status='live'", (code,)).fetchone()[0]
+        else:
+            raise HTTPException(409, "Action unavailable.")
+    if revoked:
+        for ws in list(connections.get(code, set())):
+            if ws.query_params.get("token") == revoked:
+                connections[code].discard(ws)
+                await ws.close(code = 1008)
+    if action == "pause" and code in timers:
+        timers[code].cancel()
+    if next_id:
+        start_clock(code, next_id)
+    await broadcast(code)
+    return {"ok":True}
+
+
+@app.get("/api/auth/google/config")
+def google_config(request: Request, response: Response):
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    nonce = secrets.token_urlsafe(32)
+    response.headers["Cache-Control"] = "no-store"
+    if client_id:
+        response.set_cookie("google_nonce", nonce, httponly = True, secure = os.getenv("BIDMATE_PUBLIC") == "1" or request.url.scheme == "https", samesite = "strict", max_age = 300)
+    return {"client_id": client_id, "nonce": nonce if client_id else ""}
+
+class GoogleCredential(BaseModel):
+    credential: str = Field(min_length = 1, max_length = 12000)
+
+def verify_google(credential, client_id):
+    from google.oauth2 import id_token
+    from google.auth.transport.requests import Request as GoogleRequest
+    return id_token.verify_oauth2_token(credential, GoogleRequest(), client_id)
+
+@app.post("/api/auth/google")
+def google_login(payload: GoogleCredential, request: Request, response: Response):
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    if not client_id:
+        raise HTTPException(503, "Google sign-in is not configured.")
+    try:
+        claims = verify_google(payload.credential, client_id)
+    except Exception:
+        raise HTTPException(401, "Google verification failed. Please try again.")
+    nonce = request.cookies.get("google_nonce", "")
+    if not nonce or not hmac.compare_digest(nonce, str(claims.get("nonce", ""))) or claims.get("email_verified") is not True or not claims.get("sub") or not claims.get("email"):
+        raise HTTPException(401, "Google identity could not be verified.")
+    email = claims["email"].strip().lower()
+    subject = claims["sub"]
+    token = secrets.token_urlsafe(32)
+    with db() as c:
+        row = c.execute("SELECT a.* FROM accounts a JOIN google_accounts g ON g.account_id=a.id WHERE g.subject=?", (subject,)).fetchone()
+        if row:
+            uid = row["id"]
+            c.execute("UPDATE accounts SET token=? WHERE id=?", (token, uid))
+        else:
+            if c.execute("SELECT 1 FROM accounts WHERE email=?", (email,)).fetchone():
+                raise HTTPException(409, "This email already has an account. Use your existing login.")
+            uid = secrets.token_urlsafe(12)
+            name = (str(claims.get("name") or email.split("@")[0]).strip() or "Player")[:20]
+            c.execute("INSERT INTO accounts(id,name,email,salt,password,token,avatar,guest) VALUES(?,?,?,?,?,?,?,?)", (uid, name, email, None, None, token, "🙂", 0))
+            c.execute("INSERT INTO google_accounts VALUES(?,?)", (subject, uid))
+        result = public_profile(c.execute("SELECT * FROM accounts WHERE id=?", (uid,)).fetchone())
+    response.delete_cookie("google_nonce")
+    response.headers["Cache-Control"] = "no-store"
+    return result
+
+
+import json, re
+
+def room_password(value):
+    if not value:
+        return ""
+    salt = secrets.token_hex(16)
+    return salt + ":" + password_hash(value, salt)
+
+def check_room_password(value, stored):
+    salt, digest = stored.split(":", 1)
+    return hmac.compare_digest(password_hash(value, salt), digest)
+
+def link_account(c, pid, authorization):
+    account = c.execute("SELECT * FROM accounts WHERE token=? AND expires_at>datetime('now')", (authorization.removeprefix("Bearer "),)).fetchone()
+    if account:
+        c.execute("UPDATE players SET account_id=?,team_color=?,team_logo=? WHERE id=?", (account["id"], account["team_color"], account["team_logo"], pid))
+
+class TeamStyle(BaseModel):
+    color: str = Field(pattern = r"^#[0-9a-fA-F]{6}$")
+    logo: str = Field(default = "", max_length = 100000)
+
+@app.patch("/api/team-style")
+def team_style(payload: TeamStyle, authorization: str = Header(default = "")):
+    if payload.logo and not re.fullmatch(r"data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+", payload.logo):
+        raise HTTPException(400, "Choose a PNG, JPEG or WebP image")
+    with db() as c:
+        row = c.execute("SELECT id FROM accounts WHERE token=? AND expires_at>datetime('now')", (authorization.removeprefix("Bearer "),)).fetchone()
+        if not row:
+            raise HTTPException(401, "Sign in first")
+        c.execute("UPDATE accounts SET team_color=?,team_logo=? WHERE id=?", (payload.color, payload.logo, row[0]))
+        return public_profile(c.execute("SELECT * FROM accounts WHERE id=?", (row[0],)).fetchone())
+
+def archive_room(c, code):
+    room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+    for p in c.execute("SELECT * FROM players WHERE room_code=? AND account_id!=''", (code,)).fetchall():
+        won = c.execute("SELECT name,final_price FROM items WHERE room_code=? AND winner_id=?", (code, p["id"])).fetchall()
+        summary = dict(code = code, mode = room["mode"], generation = room["generation"], currency = room["currency"], won = len(won), spent = sum(x[1] for x in won), balance = p["balance"], items = [dict(x) for x in won])
+        c.execute("INSERT OR REPLACE INTO auction_archive VALUES(?,?,?,?)", (code, room["generation"], p["account_id"], json.dumps(summary)))
+
+@app.get("/api/dashboard")
+def dashboard(authorization: str = Header(default = "")):
+    with db() as c:
+        p = c.execute("SELECT id FROM accounts WHERE token=? AND expires_at>datetime('now')", (authorization.removeprefix("Bearer "),)).fetchone()
+        if not p:
+            raise HTTPException(401, "Sign in first")
+        return [json.loads(x[0]) for x in c.execute("SELECT summary FROM auction_archive WHERE account_id=? ORDER BY rowid DESC", (p[0],))]
+
+@app.post("/api/rooms/{code}/rematch")
+async def rematch(code: str, player_id: str = Depends(authenticate)):
+    code = code.upper()
+    with db() as c:
+        r = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
+        if r["host_id"] != player_id:
+            raise HTTPException(403, "Host only")
+        if r["status"] != "finished":
+            raise HTTPException(409, "Finish the auction first")
+        archive_room(c, code)
+        # New item IDs prevent delayed requests from affecting a rematch.
+        for i in c.execute("SELECT id FROM items WHERE room_code=?", (code,)).fetchall():
+            c.execute("DELETE FROM bids WHERE item_id=?", (i[0],))
+            c.execute("DELETE FROM item_passes WHERE item_id=?", (i[0],))
+            c.execute("UPDATE items SET id=?,status='pending',winner_id=NULL,final_price=NULL,winner_balance=NULL WHERE id=?", (secrets.token_urlsafe(12), i[0]))
+        c.execute("UPDATE players SET balance=?,ready=0,readiness_request='' WHERE room_code=?", (r["starting_coins"], code))
+        c.execute("UPDATE rooms SET status='lobby',round=1,generation=generation+1,created_at=?,auction_ends_at=NULL WHERE code=?", (iso(now_utc()), code))
+    await broadcast(code)
+    return {"state":snapshot(code)}
+
+@app.get("/sw.js")
+def service_worker():
+    return FileResponse(BASE / "static" / "sw.js", media_type = "application/javascript", headers = {"Cache-Control":"no-cache"})
