@@ -22,7 +22,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="/static/style.css?v=60">
-    <link rel="stylesheet" href="/static/ui.css?v=4">
+    <link rel="stylesheet" href="/static/ui.css?v=5">
     <link rel="manifest" href="/static/manifest.json">
 
     <meta name="theme-color" content="#694be4">
@@ -218,62 +218,84 @@
         </section>
 
 
-        <section id="home" class="hero hidden">
+        <section id="home" class="hero hidden" aria-labelledby="homeTitle">
 
-            <div class="eyebrow">🎉 THE FRIENDS AUCTION GAME</div>
+            <div class="home-intro">
+                <div class="home-intro-copy">
+                    <h1 id="homeTitle">Your wishlist.<br><span>Their bids.</span></h1>
+                    <p class="lead">Create a private auction, challenge your friends and see who makes the winning bid.</p>
+                    <div class="home-jump">
+                        <a class="btn home-create-link" href="#create-room">Create room <span aria-hidden="true">→</span></a>
+                        <a class="btn home-join-link" href="#join-room">Join room <span aria-hidden="true">↗</span></a>
+                    </div>
+                </div>
+                <div class="home-intro-facts">
+                    <div><strong>2–8</strong><span>Players per room</span></div>
+                    <div><strong>4</strong><span>Auction modes</span></div>
+                    <div><strong>Virtual</strong><span>Currency only</span></div>
+                </div>
+            </div>
 
-            <h1>Your wishlist.<br><span>Their bids.</span></h1>
+            <details class="panel play-guide">
+                <summary>
+                    <span class="guide-heading">
+                        <strong>How to play</strong>
+                        <small>Learn the game in four simple steps</small>
+                    </span>
+                    <span class="guide-chevron" aria-hidden="true"></span>
+                </summary>
 
-            <p class="lead">Turn your friend group into an auction floor. Add your dream items, outbid your buddies and claim the bragging rights.</p>
+                <ol class="guide-steps">
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">👥</span>
+                        <h3>Create or join</h3>
+                        <p>Choose a mode and share your six-character room code with friends.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">🎁</span>
+                        <h3>Build a wishlist</h3>
+                        <p>Add unique items, set their minimum bids and mark yourself ready.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">⚡</span>
+                        <h3>Bid or pass</h3>
+                        <p>Use your virtual wallet to bid. Each accepted bid resets the timer unless the item sells immediately. Pass to skip the item.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">🏆</span>
+                        <h3>Celebrate and compare</h3>
+                        <p>Compare purchases and balances, view results, export them or play again.</p>
+                    </li>
+                </ol>
+                <div class="guide-rules">
+                    <h3>Fair play</h3>
+                    <ul>
+                        <li>The highest bidder cannot bid again or pass until outbid.</li>
+                        <li>Passing applies to the current item and round.</li>
+                        <li>Unsold items get one more chance in round two.</li>
+                        <li>At least two players and one item are needed to start.</li>
+                    </ul>
+                </div>
+            </details>
 
             <div class="home-grid">
 
-                <article class="panel create-panel">
+                <article class="panel create-panel" id="create-room" aria-labelledby="createRoomTitle">
 
-                    <div class="panel-icon">✦</div>
-
-                    <h2>Create a room</h2>
-                    <p>Host a private auction and invite up to 7 friends.</p>
+                    <div class="home-card-heading">
+                        <div class="panel-icon" aria-hidden="true">✦</div>
+                        <div>
+                            <h2 id="createRoomTitle">Create a room</h2>
+                            <p>Host a private auction and invite up to seven friends.</p>
+                        </div>
+                    </div>
 
                     <form id="createForm">
 
-                        <label>Your name</label>
-
-                        <input
-                            id="createName"
-                            maxlength="20"
-                            placeholder="e.g. Shameem"
-                            required
-                        >
-
-                        <div class="form-row">
-
-                            <div>
-                                <label>Starting budget</label>
-
-                                <input
-                                    id="coins"
-                                    type="number"
-                                    min="100"
-                                    value="1000"
-                                >
-                            </div>
-
-                            <div>
-                                <label>Bid increment</label>
-
-                                <input
-                                    id="increment"
-                                    type="number"
-                                    min="1"
-                                    value="50"
-                                >
-                            </div>
-
-                        </div>
+                        <label for="createName">Your name</label>
+                        <input id="createName" maxlength="20" placeholder="Enter your name" required>
 
                         <label for="auctionMode">Auction mode</label>
-
                         <select id="auctionMode">
                             <option value="classic">Classic</option>
                             <option value="rapid">Rapid</option>
@@ -283,120 +305,91 @@
 
                         <div id="modeInfo" class="mode-info" aria-live="polite"></div>
 
+                        <div class="home-form-pair">
+                            <div>
+                                <label for="coins">Starting budget</label>
+                                <input id="coins" type="number" min="100" value="1000">
+                            </div>
+                            <div>
+                                <label for="increment">Bid increment</label>
+                                <input id="increment" type="number" min="1" value="50">
+                            </div>
+                        </div>
+
+                        <div class="home-form-pair">
+                            <div>
+                                <label for="currency">Virtual currency</label>
+                                <select id="currency">
+                                    <option>Coins</option>
+                                    <option>₹</option>
+                                    <option>$</option>
+                                    <option>€</option>
+                                    <option>£</option>
+                                    <option>Gems</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label for="duration">Bid timer (seconds)</label>
+                                <input id="duration" type="number" min="5" max="60" value="15">
+                            </div>
+                        </div>
+
                         <label class="check-option" for="shuffle">
-                            <input type="checkbox" id="shuffle"><span><b>Random item order</b><small>Shuffle the wishlist before bidding.</small></span>
+                            <input type="checkbox" id="shuffle">
+                            <span>
+                                <b>Random item order</b>
+                                <small>Shuffle the wishlist before bidding.</small>
+                            </span>
                         </label>
 
-                        <label>Room password (optional)</label>
-
+                        <label for="roomPassword">Room password (optional)</label>
                         <div class="password-wrap">
-
-                            <input
-                                id="roomPassword"
-                                type="password"
-                                maxlength="80"
-                            >
-
-                            <button
-                                type="button"
-                                class="password-toggle"
-                                data-password="roomPassword"
-                                aria-controls="roomPassword"
-                                aria-label="Show password"
-                                aria-pressed="false"
-                            ></button>
-
+                            <input id="roomPassword" type="password" maxlength="80" placeholder="Set a room password">
+                            <button type="button" class="password-toggle" data-password="roomPassword"
+                                aria-controls="roomPassword" aria-label="Show password" aria-pressed="false"></button>
                         </div>
 
-                        <label>Virtual currency</label>
-
-                        <select id="currency">
-                            <option>Coins</option>
-                            <option>₹</option>
-                            <option>$</option>
-                            <option>€</option>
-                            <option>£</option>
-                            <option>Gems</option>
-                        </select>
-
-                        <label>Bid timer (seconds)</label>
-
-                        <input
-                            id="duration"
-                            type="number"
-                            min="5"
-                            max="60"
-                            value="15"
-                        >
-
-                        <button class="btn primary full">Create private room <span>→</span></button>
-
+                        <button class="btn primary full">Create private room <span aria-hidden="true">→</span></button>
                     </form>
-
                 </article>
 
+                <article class="panel join-panel" id="join-room" aria-labelledby="joinRoomTitle">
 
-                <article class="panel join-panel">
-
-                    <div class="panel-icon purple">↗</div>
-
-                    <h2>Join a room</h2>
-                    <p>Got a code from your friend? Jump into their auction.</p>
+                    <div class="home-card-heading">
+                        <div class="panel-icon purple" aria-hidden="true">↗</div>
+                        <div>
+                            <h2 id="joinRoomTitle">Join a room</h2>
+                            <p>Enter the invitation code shared by your host.</p>
+                        </div>
+                    </div>
 
                     <form id="joinForm">
+                        <label for="joinName">Your name</label>
+                        <input id="joinName" maxlength="20" placeholder="Enter your name" required>
 
-                        <label>Your name</label>
+                        <label for="joinCode">6-character room code</label>
+                        <input id="joinCode" class="code-input" maxlength="6"
+                            placeholder="ABC123" autocapitalize="characters" spellcheck="false"
+                            aria-describedby="joinError" required>
 
-                        <input
-                            id="joinName"
-                            maxlength="20"
-                            placeholder="Enter your name"
-                            required
-                        >
-
-                        <label>6-character room code</label>
-
-                        <input
-                            id="joinCode"
-                            class="code-input"
-                            maxlength="6"
-                            placeholder="ABC123"
-                            required
-                        >
-
-                        <label>Room password (if required)</label>
-
+                        <label for="joinPassword">Room password (if required)</label>
                         <div class="password-wrap">
-
-                            <input
-                                id="joinPassword"
-                                type="password"
-                                maxlength="80"
-                            >
-
-                            <button
-                                type="button"
-                                class="password-toggle"
-                                data-password="joinPassword"
-                                aria-controls="joinPassword"
-                                aria-label="Show password"
-                                aria-pressed="false"
-                            ></button>
-
+                            <input id="joinPassword" type="password" maxlength="80" placeholder="Enter room password">
+                            <button type="button" class="password-toggle" data-password="joinPassword"
+                                aria-controls="joinPassword" aria-label="Show password" aria-pressed="false"></button>
                         </div>
 
-                        <p id="joinError" role="alert" style="color:#e65b65"></p>
-
-                        <button class="btn dark full">Join the room <span>→</span></button>
-
+                        <p id="joinError" role="alert"></p>
+                        <button class="btn dark full">Join the room <span aria-hidden="true">→</span></button>
                     </form>
+
+                    <div class="join-room-tip">
+                        <strong>Can't find the room?</strong>
+                        <p>Check the code with your host. Old or inactive room codes won't work.</p>
+                    </div>
 
                 </article>
 
-            </div>
-
-            <div class="feature-row">
-                <span>👥 2–8 players</span><span>🪙 Virtual coins</span><span>⚡ Live bidding</span><span>🏆 Bragging rights</span>
             </div>
 
         </section>
