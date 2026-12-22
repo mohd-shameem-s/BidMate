@@ -441,6 +441,61 @@ async function removeItem(id) {
 }
 
 
+// Readiness is based only on non-host members, matching the server's start rule.
+function lobbyReadiness(room, players) {
+    const guests = players.filter(p => p.id !== room.host_id);
+    const ready = guests.filter(p => p.ready).length;
+    return {
+        total: guests.length,
+        ready,
+        percent: guests.length ? Math.round(ready / guests.length * 100) : 0
+    };
+}
+
+function lobbyPlayerCard(p, room) {
+    const host = p.id === room.host_id;
+    const status = host ? ["host", "Host"]
+        : p.ready ? ["ready", "Ready"]
+        : p.readiness_request === "waiting" ? ["waiting", "Needs more time"]
+        : p.readiness_request === "requested" ? ["requested", "Reminder sent"]
+        : ["adding", "Adding items"];
+    const color = /^#[0-9a-f]{6}$/i.test(p.team_color) ? p.team_color : "#694be4";
+
+    return `<div class="player lobby-player">
+        <div class="avatar">${p.team_logo
+            ? `<img class="team-logo" src="${esc(p.team_logo)}" alt="Team logo">`
+            : avatarMarkup(p.avatar)}</div>
+        <div class="player-info" style="border-inline-start:3px solid ${color};padding-inline-start:8px">
+            <b>${esc(p.name)}${p.id === playerId ? ' <em class="you-tag">YOU</em>' : ''}</b>
+            ${org(p.organization)}
+            <small class="lobby-wallet">${esc(money(p.balance))}</small>
+            <span class="lobby-player-status status-${status[0]}">${status[1]}</span>
+        </div>
+    </div>`;
+}
+
+function lobbyWishCard(item, canRemove) {
+    return `<article class="wish-card lobby-wish-card">
+        <div class="wish-img">${item.image_url
+            ? `<img src="${esc(item.image_url)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.textContent='🎁'">`
+            : "🎁"}</div>
+        <div class="wish-info">
+            <small class="wish-category">${esc(item.category)}</small>
+            <b>${esc(item.name)}</b>
+            <small>By ${esc(item.owner_name)}${item.owner_organization ? " · " + esc(item.owner_organization) : ""}</small>
+            ${item.description ? `<p class="wish-description">${esc(item.description)}</p>` : ""}
+        </div>
+        <div class="wish-price"><small>Minimum bid</small><strong>${esc(money(item.min_bid))}</strong></div>
+        ${canRemove ? `<button type="button" class="remove" data-remove-item="${esc(item.id)}" aria-label="Remove ${esc(item.name)}">×</button>` : ""}
+    </article>`;
+}
+
+// A single delegated listener works even when the server refreshes the wishlist.
+$("wishlist").addEventListener("click", event => {
+    const button = event.target.closest("button[data-remove-item]");
+    if (button) removeItem(button.dataset.removeItem);
+});
+
 function render() {
     if (!state)
         return;
@@ -453,13 +508,54 @@ function render() {
         return;
     }
 
+    const isLobby = r.status === "lobby";
+    const readiness = lobbyReadiness(r, state.players);
+    $("game").classList.toggle("lobby-active", isLobby);
+    $("lobbyReadiness").classList.toggle("hidden", !isLobby);
+    $("lobbyModeRow").classList.toggle("hidden", !isLobby);
+    $("myReadyPanel").classList.toggle("hidden", !isLobby || r.host_id === playerId);
+
+    // Keep keyboard and visual navigation in the same order. Restore
+    // the original sidebar order when the auction leaves the lobby.
+    const roomActions = $("roomActions");
+    const readinessPanel = $("lobbyReadiness");
+    if (isLobby && roomActions.previousElementSibling !== readinessPanel) {
+        readinessPanel.after(roomActions);
+    } else if (!isLobby && $("roomSidebar").lastElementChild !== roomActions) {
+        $("roomSidebar").append(roomActions);
+    }
+
+    if (isLobby) {
+        $("settingMode").textContent = ({classic: "Classic", rapid: "Rapid", ipl: "IPL-style", custom: "Custom"})[r.mode] || "Classic";
+        $("readinessCount").textContent = readiness.total
+            ? `${readiness.ready} of ${readiness.total} players ready`
+            : "Waiting for players";
+        $("readinessPercent").textContent = `${readiness.percent}%`;
+        $("readinessProgress").max = Math.max(1, readiness.total);
+        $("readinessProgress").value = readiness.ready;
+        $("readinessHint").textContent = !readiness.total
+            ? "Invite at least one more player."
+            : readiness.ready === readiness.total
+                ? "All non-host players are ready."
+                : "Waiting for non-host players to finish.";
+        $("myReadyTitle").textContent = me.ready ? "You are ready" : "Ready when you are";
+        $("myReadyHint").textContent = me.ready
+            ? "Wait for the host, or edit your wishlist."
+            : "Finish adding items before the host starts.";
+        $("myReadyPanel").classList.toggle("is-ready", !!me.ready);
+        const myItems = state.items.filter(item => item.owner_id === playerId).length;
+        $("myItemCount").textContent = `Your items: ${myItems}`;
+    }
+
     $("roomCode").textContent = roomCode;
     $("playerCount").textContent = `${state.players.length}/8`;
     $("settingCoins").textContent = coins(r.starting_coins);
     $("settingIncrement").textContent = coins(r.bid_increment);
     $("settingDuration").textContent = r.duration + "s";
 
-    $("players").innerHTML = state.players.map(
+    $("players").innerHTML = isLobby
+        ? state.players.map(p => lobbyPlayerCard(p, r)).join("")
+        : state.players.map(
         p => `<div class="player"><div class="avatar">${p.team_logo
             ? `<img class="team-logo" src="${esc(p.team_logo)}" alt="Team logo">`
             : avatarMarkup(p.avatar)
@@ -522,13 +618,19 @@ function render() {
                 ? "Waiting for at least one more player."
                 : state.items.length === 0
                     ? "Add at least one item to start."
-                    : "You're the host. Start when everyone is ready."
+                    : isLobby && readiness.ready !== readiness.total
+                        ? "Waiting for the remaining players to finish."
+                        : "You're the host. Start when everyone is ready."
         )
         : "Waiting for the host to start the auction.";
 
     $("itemCount").textContent = `${state.items.length} items`;
 
-    $("wishlist").innerHTML = state.items.length
+    $("wishlist").innerHTML = isLobby
+        ? (state.items.length
+            ? state.items.map(item => lobbyWishCard(item, item.owner_id === playerId && !me.ready)).join("")
+            : '<div class="wishlist-empty"><span aria-hidden="true">🎁</span><strong>No items yet</strong><p>Add the first item to get the auction started.</p></div>')
+        : state.items.length
         ? state.items.map(
             i => `<div class="wish-card"><div class="wish-img">${i.image_url
                 ? `<img src="${esc(i.image_url)}" onerror="this.parentNode.textContent='🎁'">`
