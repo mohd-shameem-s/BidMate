@@ -40,6 +40,8 @@ limiter = RateLimiter()
 async def security_middleware(request, call_next):
     path = request.url.path
 
+    response = None
+
     if path.startswith('/api/'):
         ip = request.client.host if request.client else 'unknown'
 
@@ -55,13 +57,14 @@ async def security_middleware(request, call_next):
         limit = 30 if auth else 120 if chat else 1200
 
         if not limiter.allow((ip, bucket), limit):
-            return JSONResponse(
+            response = JSONResponse(
                 {'detail': 'Too many requests. Try again shortly.'},
                 429,
                 headers={'Retry-After': '60'}
             )
 
-    response = await call_next(request)
+    if response is None:
+        response = await call_next(request)
 
     response.headers['X-Content-Type-Options'] = 'nosniff'
     response.headers['X-Frame-Options'] = 'DENY'

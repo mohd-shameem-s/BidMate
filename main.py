@@ -280,7 +280,7 @@ class CreateRoom(BaseModel):
     password: str = Field(default = "", max_length = 80)
     organization: str = Field(default = "", max_length = 50)
     name: str = Field(min_length = 1, max_length = 20)
-    avatar: str = "😎"
+    avatar: str = Field(default = "😎", max_length = 12)
     starting_coins: int = Field(default = 1000, ge = 100, le = 100000)
     bid_increment: int = Field(default = 50, ge = 1, le = 10000)
     duration: int = Field(default = 15, ge = 5, le = 60)
@@ -291,14 +291,14 @@ class JoinRoom(BaseModel):
     password: str = Field(default = "", max_length = 80)
     organization: str = Field(default = "", max_length = 50)
     name: str = Field(min_length = 1, max_length = 20)
-    avatar: str = "🙂"
+    avatar: str = Field(default = "🙂", max_length = 12)
 
 
 class AddItem(BaseModel):
     name: str = Field(min_length = 1, max_length = 60)
     description: str = Field(default = "", max_length = 200)
-    category: str = "Other"
-    image_url: str = ""
+    category: str = Field(default = "Other", max_length = 40)
+    image_url: str = Field(default = "", max_length = 2048)
     min_bid: int = Field(ge = 1, le = 1000000)
 
 
