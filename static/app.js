@@ -24,6 +24,19 @@ const esc = s => String(s ?? "").replace(
     }[c])
 );
 
+// Existing stored avatar values map to local illustrated portraits.
+const avatarPortraits = new Map([
+    ["🙂", 1], ["😎", 2], ["🦊", 3], ["🐯", 4],
+    ["🚀", 5], ["🎮", 6], ["👑", 7], ["🐼", 8]
+]);
+
+function avatarMarkup(value) {
+    const image = avatarPortraits.get(value);
+    return image
+        ? `<img class="player-portrait" src="/static/avatars/avatar-${image}.png" alt="" width="96" height="96">`
+        : esc(value || "🙂");
+}
+
 const org = o => o
     ? `<small class="organization-label">${esc(o)}</small>`
     : "";
@@ -192,7 +205,7 @@ function showPassPopup(player, item) {
     if (!modal)
         return;
 
-    $("passAvatar").textContent = player.avatar || "👋";
+    $("passAvatar").innerHTML = avatarMarkup(player.avatar || "👋");
 
     $("passTitle").textContent = player.player_id === playerId
         ? "You passed on this item"
@@ -449,7 +462,7 @@ function render() {
     $("players").innerHTML = state.players.map(
         p => `<div class="player"><div class="avatar">${p.team_logo
             ? `<img class="team-logo" src="${esc(p.team_logo)}" alt="Team logo">`
-            : esc(p.avatar)
+            : avatarMarkup(p.avatar)
         }</div><div class="player-info" style="border-inline-start:3px solid ${/^#[0-9a-f]{6}$/i.test(p.team_color)
             ? p.team_color
             : "#694be4"
@@ -654,7 +667,7 @@ function render() {
 
         $("passList").innerHTML = (item.passes || []).length
             ? `Passed: ${(item.passes || []).map(
-                p => `<span class="passed-chip">${esc(p.avatar)} ${esc(p.name)}${org(p.organization)}</span>`
+                p => `<span class="passed-chip">${avatarMarkup(p.avatar)} ${esc(p.name)}${org(p.organization)}</span>`
             ).join(" ")}`
             : "No one has passed yet.";
 
@@ -717,7 +730,7 @@ function mobileComparison() {
 
         html +=
             `<table class="mobile-compare-table"><thead><tr><th>Member</th>${members.map(
-                p => `<th scope="col">${esc(p.avatar)} ${esc(p.name)}${org(p.organization)}</th>`
+                p => `<th scope="col">${avatarMarkup(p.avatar)} ${esc(p.name)}${org(p.organization)}</th>`
             ).join("")}</tr></thead><tbody>`;
 
         for (let j = 0; j < Math.max(0, ...groups.map(g => g.length)); j++)
@@ -891,14 +904,15 @@ function showProfile(p) {
     $("authPanel").classList.add("hidden");
     $("profileBar").classList.remove("hidden");
 
-    $("profileLabel").textContent =
-        `${p.avatar} ${p.name}${p.organization
-            ? " · " + p.organization
-            : ""
-        }${p.guest
-            ? " · Guest " + p.id.slice(0, 6)
-            : ""
-        }`;
+    const profileText = `${p.name}${p.organization
+        ? " · " + p.organization
+        : ""
+    }${p.guest
+        ? " · Guest " + p.id.slice(0, 6)
+        : ""
+    }`;
+    $("profileLabel").innerHTML =
+        avatarMarkup(p.avatar) + " " + esc(profileText);
 
     for (const id of ["createName", "joinName"]) {
         $(id).value = p.name;
@@ -1001,6 +1015,10 @@ function authMode(m) {
     $("profileName").required = m !== "login";
     $("profileEmail").required = m !== "guest";
     $("profilePassword").required = m !== "guest";
+    $("profilePassword").autocomplete =
+        m === "signup" ? "new-password" : "current-password";
+    $("profilePassword").placeholder =
+        m === "signup" ? "Create a password (min. 8 characters)" : "Enter your password";
 
     $("authSubmit").textContent = {
         guest: "Continue as guest",
@@ -1017,6 +1035,13 @@ document.querySelectorAll("[data-mode]").forEach(
 );
 
 authMode("guest");
+
+// Native radio buttons support touch and keyboard navigation.
+document.querySelectorAll('input[name="avatarChoice"]').forEach(choice => {
+    choice.addEventListener("change", () => {
+        if (choice.checked) $("profileAvatar").value = choice.value;
+    });
+});
 
 
 $("authForm").onsubmit = async e => {
@@ -1359,7 +1384,7 @@ async function initGoogle() {
 
 
 document.documentElement.dataset.theme =
-    localStorage.getItem("bidmate_theme") || "light";
+    localStorage.getItem("bidmate_theme") === "light" ? "light" : "dark";
 
 
 $("themeBtn").onclick = () => {
