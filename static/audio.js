@@ -310,9 +310,9 @@ function playStateSound() {
         );
 
         if (
-            others.length &&
-            others.every(p => p.ready) &&
-            !before.every(p => p.ready)
+            next.players.length >= 2 &&
+            next.players.every(p => p.ready) &&
+            !(old.players.length >= 2 && old.players.every(p => p.ready))
         )
             events.push('allReady');
 

@@ -13,6 +13,50 @@ let token = null,
 
 const $ = id => document.getElementById(id);
 
+// Invitation URLs carry only a room code, never a session token or password.
+function normalizeInviteCode(value) {
+    const code = String(value ?? "").trim().toUpperCase();
+    return /^[A-Z0-9]{6}$/.test(code) ? code : "";
+}
+
+const initialInvite = new URLSearchParams(location.search).get("room");
+let pendingInvite = normalizeInviteCode(initialInvite);
+let invalidInvite = initialInvite !== null && !pendingInvite;
+let welcomeOnResume = false;
+
+function makeInviteUrl(code, origin = location.origin) {
+    const valid = normalizeInviteCode(code);
+    if (!valid) return "";
+    const url = new URL("/", origin);
+    url.searchParams.set("room", valid);
+    return url.href;
+}
+
+function syncInviteUI() {
+    $("inviteAuthNotice").classList.toggle("hidden", !pendingInvite && !invalidInvite);
+    $("inviteAuthNotice").textContent = invalidInvite
+        ? "The invitation link contains an invalid room code. Ask your host for a new link."
+        : pendingInvite ? `You're invited to room ${pendingInvite}. Choose how to sign in below.` : "";
+    $("inviteJoinNotice").classList.toggle("hidden", (!pendingInvite && !invalidInvite) || !!roomCode);
+    $("inviteJoinText").textContent = invalidInvite ? "Invalid invitation link"
+        : pendingInvite ? `Invitation to room ${pendingInvite}` : "";
+    $("inviteJoinHint").textContent = invalidInvite
+        ? "Request a new invitation or enter a valid six-character room code below."
+        : "Enter the room password if your host set one, then join.";
+    $("otherInviteNotice").classList.toggle("hidden", !pendingInvite || !roomCode || pendingInvite === roomCode);
+    $("otherInviteText").textContent = pendingInvite && roomCode
+        ? `You have an invitation to room ${pendingInvite} while playing in room ${roomCode}.` : "";
+}
+
+function clearInvite() {
+    pendingInvite = "";
+    invalidInvite = false;
+    const url = new URL(location.href);
+    url.searchParams.delete("room");
+    history.replaceState(history.state, "", url);
+    syncInviteUI();
+}
+
 const esc = s => String(s ?? "").replace(
     /[&<>"']/g,
     c => ({
@@ -23,6 +67,19 @@ const esc = s => String(s ?? "").replace(
         "'": "&#39;"
     }[c])
 );
+
+// Existing stored avatar values map to local illustrated portraits.
+const avatarPortraits = new Map([
+    ["🙂", 1], ["😎", 2], ["🦊", 3], ["🐯", 4],
+    ["🚀", 5], ["🎮", 6], ["👑", 7], ["🐼", 8]
+]);
+
+function avatarMarkup(value) {
+    const image = avatarPortraits.get(value);
+    return image
+        ? `<img class="player-portrait" src="/static/avatars/avatar-${image}.png" alt="" width="96" height="96">`
+        : esc(value || "🙂");
+}
 
 const org = o => o
     ? `<small class="organization-label">${esc(o)}</small>`
@@ -78,6 +135,8 @@ function enterGame(code, pid, secret) {
     token = secret;
     roomCode = code;
     playerId = pid;
+    if (pendingInvite === roomCode && !welcomeOnResume) clearInvite();
+    syncInviteUI();
 
     localStorage.setItem(
         "bidmate_session",
@@ -85,6 +144,7 @@ function enterGame(code, pid, secret) {
     );
 
     $("home").classList.add("hidden");
+    $("directInvitePanel").classList.add("hidden");
     $("game").classList.remove("hidden");
 
     connect();
@@ -192,7 +252,7 @@ function showPassPopup(player, item) {
     if (!modal)
         return;
 
-    $("passAvatar").textContent = player.avatar || "👋";
+    $("passAvatar").innerHTML = avatarMarkup(player.avatar || "👋");
 
     $("passTitle").textContent = player.player_id === playerId
         ? "You passed on this item"
@@ -238,6 +298,7 @@ $("createForm").onsubmit = async e => {
             })
         });
 
+        clearInvite();
         enterGame(d.code, d.player_id, d.token);
         playSound("room");
 
@@ -247,15 +308,91 @@ $("createForm").onsubmit = async e => {
 };
 
 
+let joinBusy = false;
+let directAttempted = false;
+let welcomeTimer;
+
+function showInviteWelcome(code, name) {
+    $("inviteWelcomeTitle").textContent = `Welcome, ${name}!`;
+    $("inviteWelcomeRoom").textContent = `You've joined room ${code}.`;
+    $("inviteWelcome").classList.remove("hidden");
+    clearTimeout(welcomeTimer);
+    welcomeTimer = setTimeout(() => $("inviteWelcome").classList.add("hidden"), 4500);
+}
+
+$("dismissInviteWelcome").onclick = () => {
+    clearTimeout(welcomeTimer);
+    $("inviteWelcome").classList.add("hidden");
+};
+
+async function joinDirectInvite() {
+    if (!pendingInvite || !profile || roomCode || joinBusy) return;
+    joinBusy = true;
+    const code = pendingInvite;
+    $("directInviteTitle").textContent = `Joining room ${code}`;
+    $("directInviteMessage").textContent = "Connecting to your friend's auction…";
+    $("directInviteError").textContent = "";
+    $("directInviteRetry").classList.add("hidden");
+    $("cancelDirectInvite").disabled = true;
+    $("directInvitePassword").disabled = true;
+    try {
+        const d = await api(`/api/rooms/${encodeURIComponent(code)}/join`, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", Authorization: `Bearer ${profile.token}`},
+            body: JSON.stringify({
+                password: $("directInvitePassword").value,
+                name: profile.name, organization: profile.organization || "", avatar: profile.avatar || "🙂"
+            })
+        });
+        clearInvite();
+        $("directInvitePassword").value = "";
+        enterGame(d.code, d.player_id, d.token);
+        showInviteWelcome(d.code, profile.name);
+    } catch (e) {
+        const needsPassword = /password/i.test(e.message);
+        $("directInviteTitle").textContent = needsPassword ? "Room password required" : "Could not join room";
+        $("directInviteMessage").textContent = needsPassword ? "Enter the password shared by your host." : "Check the invitation with your host, or try again.";
+        $("directInviteError").textContent = e.message;
+        $("directPasswordField").classList.toggle("hidden", !needsPassword);
+        $("directInviteRetry").classList.remove("hidden");
+    } finally {
+        joinBusy = false;
+        $("cancelDirectInvite").disabled = false;
+        $("directInvitePassword").disabled = false;
+    }
+}
+
+$("directInviteForm").onsubmit = e => {
+    e.preventDefault();
+    joinDirectInvite();
+};
+
+$("cancelDirectInvite").onclick = () => {
+    if (joinBusy) return;
+    clearInvite();
+    $("directInvitePassword").value = "";
+    $("directInvitePanel").classList.add("hidden");
+    $("home").classList.remove("hidden");
+};
 $("joinForm").onsubmit = async e => {
     e.preventDefault();
+    if (joinBusy) return;
 
     $("joinError").textContent = "";
     $("joinCode").removeAttribute("aria-invalid");
 
+    const code = normalizeInviteCode($("joinCode").value);
+    if (!code) {
+        $("joinError").textContent = "Enter a valid six-character room code.";
+        $("joinCode").setAttribute("aria-invalid", "true");
+        return;
+    }
+
+    joinBusy = true;
+    $("joinSubmit").disabled = true;
     try {
         let d = await api(
-            `/api/rooms/${$("joinCode").value.trim().toUpperCase()}/join`,
+            `/api/rooms/${encodeURIComponent(code)}/join`,
             {
                 method: "POST",
                 headers: profileHeaders(),
@@ -268,11 +405,15 @@ $("joinForm").onsubmit = async e => {
             }
         );
 
+        clearInvite();
         enterGame(d.code, d.player_id, d.token);
 
     } catch (e) {
         $("joinError").textContent = e.message;
         $("joinCode").setAttribute("aria-invalid", "true");
+    } finally {
+        joinBusy = false;
+        $("joinSubmit").disabled = false;
     }
 };
 
@@ -288,6 +429,63 @@ $("copyCode").onclick = async () => {
     }
 };
 
+
+// LAN HTTP browsers may not offer the Clipboard API or native share.
+$("shareInvite").onclick = () => {
+    const url = makeInviteUrl(roomCode);
+    if (!url) return;
+    $("inviteUrl").value = url;
+    $("inviteCopyStatus").textContent = "";
+    $("inviteNetworkHint").textContent = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
+        ? "This is a localhost link. Open BidMate using your computer's LAN IP or public HTTPS address before sharing with other devices."
+        : "Friends must be able to reach this server. A local-network address works only on the same accessible network.";
+    $("nativeShareInvite").classList.toggle("hidden", typeof navigator.share !== "function");
+    if (!$("inviteDialog").open) $("inviteDialog").showModal();
+};
+
+$("closeInviteDialog").onclick = () => $("inviteDialog").close();
+$("copyInviteLink").onclick = async () => {
+    const input = $("inviteUrl");
+    let copied = false;
+    try {
+        await navigator.clipboard.writeText(input.value);
+        copied = true;
+    } catch {
+        input.focus();
+        input.select();
+        try { copied = document.execCommand("copy"); } catch {}
+    }
+    $("inviteCopyStatus").textContent = copied
+        ? "Invitation link copied."
+        : "Select and copy the link above manually.";
+};
+
+$("nativeShareInvite").onclick = async () => {
+    try {
+        await navigator.share({title: "Join my BidMate auction", url: $("inviteUrl").value});
+    } catch (error) {
+        if (error.name !== "AbortError") {
+            $("inviteCopyStatus").textContent = "Sharing unavailable. Copy the link instead.";
+        }
+    }
+};
+
+$("dismissInvite").onclick = () => {
+    if ($("joinCode").value === pendingInvite) $("joinCode").value = "";
+    $("joinError").textContent = "";
+    $("joinCode").removeAttribute("aria-invalid");
+    clearInvite();
+    $("joinCode").focus();
+};
+
+$("keepCurrentRoom").onclick = clearInvite;
+$("switchInvite").onclick = () => {
+    if (!pendingInvite) return;
+    if (!confirm("Open this invitation? This will clear your current room session from this browser, but will not remove your player from the old room.")) return;
+    exitRoom();
+};
+
+syncInviteUI();
 
 $("itemForm").onsubmit = async e => {
     e.preventDefault();
@@ -317,6 +515,7 @@ $("itemForm").onsubmit = async e => {
 
 
 $("startBtn").onclick = async () => {
+    if ($("startBtn").disabled) return;
     try {
         await api(`/api/rooms/${roomCode}/start`, {
             method: "POST"
@@ -428,6 +627,124 @@ async function removeItem(id) {
 }
 
 
+// All members, including the host, must mark themselves ready.
+function lobbyReadiness(room, players) {
+    const ready = players.filter(p => p.ready).length;
+    return {
+        total: players.length,
+        ready,
+        percent: players.length ? Math.round(ready / players.length * 100) : 0
+    };
+}
+
+function lobbyPlayerCard(p, room) {
+    const host = p.id === room.host_id;
+    const status = p.ready ? ["ready", "Ready"]
+        : p.readiness_request === "waiting" ? ["waiting", "Needs more time"]
+        : p.readiness_request === "requested" ? ["requested", "Reminder sent"]
+        : ["adding", "Adding items"];
+    const color = /^#[0-9a-f]{6}$/i.test(p.team_color) ? p.team_color : "#694be4";
+
+    return `<div class="player lobby-player">
+        <div class="avatar">${p.team_logo
+            ? `<img class="team-logo" src="${esc(p.team_logo)}" alt="Team logo">`
+            : avatarMarkup(p.avatar)}</div>
+        <div class="player-info" style="border-inline-start:3px solid ${color};padding-inline-start:8px">
+            <b>${esc(p.name)}${p.id === playerId ? ' <em class="you-tag">YOU</em>' : ''}</b>
+            ${org(p.organization)}
+            <small class="lobby-wallet">${esc(money(p.balance))}</small>
+            ${host ? '<span class="lobby-player-status status-host">Host</span> ' : ""}<span class="lobby-player-status status-${status[0]}">${status[1]}</span>
+        </div>
+    </div>`;
+}
+
+function lobbyWishCard(item, canRemove) {
+    return `<article class="wish-card lobby-wish-card">
+        <div class="wish-img">${item.image_url
+            ? `<img src="${esc(item.image_url)}" alt="" loading="lazy" decoding="async" onerror="this.parentNode.textContent='🎁'">`
+            : "🎁"}</div>
+        <div class="wish-info">
+            <small class="wish-category">${esc(item.category)}</small>
+            <b>${esc(item.name)}</b>
+            <small>By ${esc(item.owner_name)}${item.owner_organization ? " · " + esc(item.owner_organization) : ""}</small>
+            ${item.description ? `<p class="wish-description">${esc(item.description)}</p>` : ""}
+        </div>
+        <div class="wish-price"><small>Minimum bid</small><strong>${esc(money(item.min_bid))}</strong></div>
+        ${canRemove ? `<button type="button" class="remove" data-remove-item="${esc(item.id)}" aria-label="Remove ${esc(item.name)}">×</button>` : ""}
+    </article>`;
+}
+
+// A single delegated listener works even when the server refreshes the wishlist.
+$("wishlist").addEventListener("click", event => {
+    const button = event.target.closest("button[data-remove-item]");
+    if (button) removeItem(button.dataset.removeItem);
+});
+
+// Presentation state only: the server remains authoritative for timers and bids.
+let liveVisual = null;
+
+function renderLiveVisual(room, item, me, passed, remaining, next) {
+    const scope = JSON.stringify([roomCode, room.generation, room.round, item.id]);
+    const sameItem = liveVisual?.scope === scope;
+    const artKey = JSON.stringify([scope, item.image_url]);
+    const changedBid = sameItem && liveVisual.highest !== item.current_bid;
+    const leading = item.current_bidder_id === playerId;
+    const outbid = !leading && !passed && sameItem &&
+        (liveVisual.leader === playerId || liveVisual.outbid);
+
+    if (liveVisual?.artKey !== artKey) {
+        $("liveArt").innerHTML = item.image_url
+            ? `<img src="${esc(item.image_url)}" alt="" onerror="this.parentNode.textContent='🎁'">`
+            : "🎁";
+    }
+    $("liveCategory").textContent = `${item.category} · FROM ${item.owner_name}`;
+    $("liveName").textContent = item.name;
+    $("liveDescription").textContent = item.description || "Who's taking this one home?";
+    $("livePriceLabel").textContent = item.current_bid === null ? "STARTING BID" : "CURRENT BID";
+    const price = $("livePrice");
+    price.textContent = money(item.current_bid === null ? item.min_bid : item.current_bid);
+    if (changedBid) {
+        price.classList.remove("price-bump");
+        void price.offsetWidth;
+        price.classList.add("price-bump");
+    } else if (!sameItem) price.classList.remove("price-bump");
+
+    $("liveLeader").innerHTML = leading ? "You are leading"
+        : item.current_bidder_name
+            ? `Leading: ${esc(item.current_bidder_name)}${org(item.current_bidder_organization)}`
+            : "No bids yet";
+    $("liveLeader").classList.toggle("is-leading", leading);
+    $("timerValue").textContent = `${remaining}s`;
+    $("liveTimerProgress").max = room.duration;
+    $("liveTimerProgress").value = Math.max(0, Math.min(room.duration, remaining));
+    const paused = room.status === "paused";
+    $("timerLabel").textContent = paused ? "PAUSED" : !connected ? "RECONNECTING" : remaining <= 0 ? "TIME UP" : "TIME LEFT";
+    $("liveTimer").classList.toggle("timer-urgent", connected && !paused && remaining <= 3);
+    $("liveTimer").classList.toggle("timer-warning", connected && !paused && remaining > 3 && remaining <= 5);
+    $("liveTimer").classList.toggle("timer-paused", paused || !connected);
+    $("auctionLivePill").textContent = !connected ? "RECONNECTING" : paused ? "Ⅱ PAUSED" : "● LIVE";
+    $("auctionLivePill").classList.toggle("is-paused", paused || !connected);
+
+    const percent = Math.max(0, Math.min(100, Math.round(me.balance / Math.max(1, room.starting_coins) * 100)));
+    $("walletProgress").value = percent;
+    $("walletPercent").textContent = `${percent}% remaining`;
+
+    const status = !connected ? ["waiting", "Reconnecting — bidding disabled"]
+        : paused ? ["waiting", "Auction paused by host"]
+        : remaining <= 0 ? ["waiting", "Time is up — waiting for the result"]
+        : passed ? ["waiting", "You passed. You can bid on the next item."]
+        : leading ? ["leading", "You are the highest bidder. Wait for another bid or the timer."]
+        : busy ? ["waiting", "Submitting your action…"]
+        : next > me.balance ? ["waiting", "Not enough balance for the next bid"]
+        : outbid ? ["outbid", "You have been outbid! Place another bid or pass."]
+        : ["normal", "Ready to bid"];
+    const notice = $("bidStatus");
+    if (notice.textContent !== status[1]) notice.textContent = status[1];
+    notice.dataset.status = status[0];
+
+    liveVisual = {scope, artKey, highest: item.current_bid, leader: item.current_bidder_id, outbid};
+}
+
 function render() {
     if (!state)
         return;
@@ -440,16 +757,64 @@ function render() {
         return;
     }
 
+    if (welcomeOnResume) {
+        welcomeOnResume = false;
+        clearInvite();
+        showInviteWelcome(roomCode, me.name);
+    }
+    const isLobby = r.status === "lobby";
+    $("shareInvite").disabled = !isLobby;
+    $("shareInvite").title = isLobby ? "Share a link to this room" : "New players can join only before the auction starts";
+    const readiness = lobbyReadiness(r, state.players);
+    $("game").classList.toggle("lobby-active", isLobby);
+    $("lobbyReadiness").classList.toggle("hidden", !isLobby);
+    $("lobbyModeRow").classList.toggle("hidden", !isLobby);
+    $("myReadyPanel").classList.toggle("hidden", !isLobby);
+
+    // Keep keyboard and visual navigation in the same order. Restore
+    // the original sidebar order when the auction leaves the lobby.
+    const roomActions = $("roomActions");
+    const readinessPanel = $("lobbyReadiness");
+    if (isLobby && roomActions.previousElementSibling !== readinessPanel) {
+        readinessPanel.after(roomActions);
+    } else if (!isLobby && $("roomSidebar").lastElementChild !== roomActions) {
+        $("roomSidebar").append(roomActions);
+    }
+
+    if (isLobby) {
+        $("settingMode").textContent = ({classic: "Classic", rapid: "Rapid", ipl: "IPL-style", custom: "Custom"})[r.mode] || "Classic";
+        $("readinessCount").textContent = readiness.total
+            ? `${readiness.ready} of ${readiness.total} players ready`
+            : "Waiting for players";
+        $("readinessPercent").textContent = `${readiness.percent}%`;
+        $("readinessProgress").max = Math.max(1, readiness.total);
+        $("readinessProgress").value = readiness.ready;
+        $("readinessHint").textContent = readiness.total < 2
+            ? "Invite at least one more player."
+            : readiness.ready === readiness.total
+                ? "Everyone is ready, including the host."
+                : "Waiting for all players, including the host.";
+        $("myReadyTitle").textContent = me.ready ? "You are ready" : "Ready when you are";
+        $("myReadyHint").textContent = me.ready
+            ? "Wait for the host, or edit your wishlist."
+            : "Finish adding items before the host starts.";
+        $("myReadyPanel").classList.toggle("is-ready", !!me.ready);
+        const myItems = state.items.filter(item => item.owner_id === playerId).length;
+        $("myItemCount").textContent = `Your items: ${myItems}`;
+    }
+
     $("roomCode").textContent = roomCode;
     $("playerCount").textContent = `${state.players.length}/8`;
     $("settingCoins").textContent = coins(r.starting_coins);
     $("settingIncrement").textContent = coins(r.bid_increment);
     $("settingDuration").textContent = r.duration + "s";
 
-    $("players").innerHTML = state.players.map(
+    $("players").innerHTML = isLobby
+        ? state.players.map(p => lobbyPlayerCard(p, r)).join("")
+        : state.players.map(
         p => `<div class="player"><div class="avatar">${p.team_logo
             ? `<img class="team-logo" src="${esc(p.team_logo)}" alt="Team logo">`
-            : esc(p.avatar)
+            : avatarMarkup(p.avatar)
         }</div><div class="player-info" style="border-inline-start:3px solid ${/^#[0-9a-f]{6}$/i.test(p.team_color)
             ? p.team_color
             : "#694be4"
@@ -473,16 +838,16 @@ function render() {
 
     $("readyBtn").classList.toggle(
         "hidden",
-        r.host_id === playerId
+        !isLobby
     );
 
     $("readyBtn").textContent = me.ready
         ? "Edit wishlist"
-        : "Done adding items";
+        : "I am ready";
 
     $("itemForm").classList.toggle(
         "hidden",
-        !!me.ready && r.host_id !== playerId
+        !!me.ready
     );
 
     let lobby = r.status === "lobby",
@@ -495,27 +860,37 @@ function render() {
 
     $("startBtn").classList.toggle(
         "hidden",
-        !lobby || r.host_id !== playerId
+        !lobby
     );
 
     $("startBtn").disabled =
+        !lobby || r.host_id !== playerId ||
         state.players.length < 2 ||
         state.items.length === 0 ||
-        state.players.some(p => p.id !== r.host_id && !p.ready);
+        state.players.some(p => !p.ready);
 
+    $("startBtn").textContent = r.host_id === playerId ? "Start auction ⚡" : "Start auction · Host only";
     $("hostHint").textContent = r.host_id === playerId
         ? (
             state.players.length < 2
                 ? "Waiting for at least one more player."
                 : state.items.length === 0
                     ? "Add at least one item to start."
-                    : "You're the host. Start when everyone is ready."
+                    : !me.ready
+                        ? "Mark yourself ready before starting."
+                        : isLobby && readiness.ready !== readiness.total
+                        ? "Waiting for the remaining players to finish."
+                        : "You're the host. Start when everyone is ready."
         )
         : "Waiting for the host to start the auction.";
 
     $("itemCount").textContent = `${state.items.length} items`;
 
-    $("wishlist").innerHTML = state.items.length
+    $("wishlist").innerHTML = isLobby
+        ? (state.items.length
+            ? state.items.map(item => lobbyWishCard(item, item.owner_id === playerId && !me.ready)).join("")
+            : '<div class="wishlist-empty"><span aria-hidden="true">🎁</span><strong>No items yet</strong><p>Add the first item to get the auction started.</p></div>')
+        : state.items.length
         ? state.items.map(
             i => `<div class="wish-card"><div class="wish-img">${i.image_url
                 ? `<img src="${esc(i.image_url)}" onerror="this.parentNode.textContent='🎁'">`
@@ -572,11 +947,19 @@ function render() {
 
     document.body.classList.toggle("auction-active", live);
 
+    if (!live) liveVisual = null;
+
     if (live) {
         let item = state.items.find(i => i.status === "live");
 
-        if (!item)
+        if (!item) {
+            liveVisual = null;
+            $("bidBtn").disabled = true;
+            $("passBtn").disabled = true;
+            $("customBid").disabled = true;
+            $("bidStatus").textContent = "Waiting for the next item";
             return;
+        }
 
         let passed = (item.passes || []).some(
                 p => p.player_id === playerId
@@ -597,17 +980,7 @@ function render() {
                 : "Waiting for first bid"
             }`;
 
-        $("liveItem").innerHTML =
-            `<div class="live-art">${item.image_url
-                ? `<img src="${esc(item.image_url)}" onerror="this.parentNode.textContent='🎁'">`
-                : "🎁"
-            }</div><div class="live-copy"><div class="category">${esc(item.category)} · FROM ${esc(item.owner_name).toUpperCase()}</div><h2>${esc(item.name)}</h2><p>${esc(item.description || "Who's taking this one home?")}</p><small class="muted">CURRENT BID</small><div class="live-price">${highest === null
-                ? `${money(item.min_bid)} <small class="starting-label">STARTING</small>`
-                : `${money(highest)}`
-            }</div><div class="leader-label">${item.current_bidder_name
-                ? `Leading: ${esc(item.current_bidder_name)}${org(item.current_bidder_organization)}`
-                : "No bids yet"
-            }</div></div><div class="timer"><small>TIME LEFT</small><span id="timerValue">${remaining}s</span><progress max="${r.duration}" value="${remaining}"></progress></div>`;
+        renderLiveVisual(r, item, me, passed, remaining, next);
 
         $("myPurse").textContent = money(me.balance);
         $("myPurseHint").textContent = `${me.name}'s remaining purse`;
@@ -645,7 +1018,7 @@ function render() {
 
         $("bidHistory").innerHTML = item.bids.length
             ? item.bids.map(
-                b => `<div class="bid-row"><span>${esc(b.name)}${org(b.organization)}${b.player_id === playerId
+                (b, index) => `<div class="bid-row${index === 0 ? " latest-bid" : ""}"><span>${esc(b.name)}${org(b.organization)}${b.player_id === playerId
                     ? ' <em class="you-tag">YOU</em>'
                     : ''
                 }</span><b>${money(b.amount)}</b></div>`
@@ -654,7 +1027,7 @@ function render() {
 
         $("passList").innerHTML = (item.passes || []).length
             ? `Passed: ${(item.passes || []).map(
-                p => `<span class="passed-chip">${esc(p.avatar)} ${esc(p.name)}${org(p.organization)}</span>`
+                p => `<span class="passed-chip">${avatarMarkup(p.avatar)} ${esc(p.name)}${org(p.organization)}</span>`
             ).join(" ")}`
             : "No one has passed yet.";
 
@@ -717,7 +1090,7 @@ function mobileComparison() {
 
         html +=
             `<table class="mobile-compare-table"><thead><tr><th>Member</th>${members.map(
-                p => `<th scope="col">${esc(p.avatar)} ${esc(p.name)}${org(p.organization)}</th>`
+                p => `<th scope="col">${avatarMarkup(p.avatar)} ${esc(p.name)}${org(p.organization)}</th>`
             ).join("")}</tr></thead><tbody>`;
 
         for (let j = 0; j < Math.max(0, ...groups.map(g => g.length)); j++)
@@ -858,8 +1231,10 @@ try {
         localStorage.getItem('bidmate_session')
     );
 
-    if (saved?.token)
+    if (saved?.token) {
+        welcomeOnResume = pendingInvite === saved.roomCode;
         enterGame(saved.roomCode, saved.playerId, saved.token);
+    }
 
 } catch {}
 
@@ -891,14 +1266,15 @@ function showProfile(p) {
     $("authPanel").classList.add("hidden");
     $("profileBar").classList.remove("hidden");
 
-    $("profileLabel").textContent =
-        `${p.avatar} ${p.name}${p.organization
-            ? " · " + p.organization
-            : ""
-        }${p.guest
-            ? " · Guest " + p.id.slice(0, 6)
-            : ""
-        }`;
+    const profileText = `${p.name}${p.organization
+        ? " · " + p.organization
+        : ""
+    }${p.guest
+        ? " · Guest " + p.id.slice(0, 6).toUpperCase()
+        : ""
+    }`;
+    $("profileLabel").innerHTML =
+        avatarMarkup(p.avatar) + " " + esc(profileText);
 
     for (const id of ["createName", "joinName"]) {
         $(id).value = p.name;
@@ -910,8 +1286,24 @@ function showProfile(p) {
         !!roomCode
     );
 
-    if (!roomCode)
-        $("home").classList.remove("hidden");
+    if (!roomCode) {
+        if (pendingInvite || invalidInvite) {
+            $("home").classList.add("hidden");
+            $("directInvitePanel").classList.remove("hidden");
+            if (pendingInvite) {
+                if (!directAttempted) {
+                    directAttempted = true;
+                    joinDirectInvite();
+                }
+            } else {
+                $("directInviteTitle").textContent = "Invalid invitation";
+                $("directInviteMessage").textContent = "Ask your host for a new link or return to the homepage.";
+            }
+        } else {
+            $("directInvitePanel").classList.add("hidden");
+            $("home").classList.remove("hidden");
+        }
+    }
 }
 
 
@@ -1001,6 +1393,10 @@ function authMode(m) {
     $("profileName").required = m !== "login";
     $("profileEmail").required = m !== "guest";
     $("profilePassword").required = m !== "guest";
+    $("profilePassword").autocomplete =
+        m === "signup" ? "new-password" : "current-password";
+    $("profilePassword").placeholder =
+        m === "signup" ? "Create a password (min. 8 characters)" : "Enter your password";
 
     $("authSubmit").textContent = {
         guest: "Continue as guest",
@@ -1017,6 +1413,13 @@ document.querySelectorAll("[data-mode]").forEach(
 );
 
 authMode("guest");
+
+// Native radio buttons support touch and keyboard navigation.
+document.querySelectorAll('input[name="avatarChoice"]').forEach(choice => {
+    choice.addEventListener("change", () => {
+        if (choice.checked) $("profileAvatar").value = choice.value;
+    });
+});
 
 
 $("authForm").onsubmit = async e => {
@@ -1322,7 +1725,7 @@ async function initGoogle() {
                         })
                     );
 
-                    if (!profile.organization)
+                    if (!profile.organization && !pendingInvite && !joinBusy && !roomCode)
                         await editOrganization();
 
                 } catch (e) {
@@ -1359,7 +1762,7 @@ async function initGoogle() {
 
 
 document.documentElement.dataset.theme =
-    localStorage.getItem("bidmate_theme") || "light";
+    localStorage.getItem("bidmate_theme") === "light" ? "light" : "dark";
 
 
 $("themeBtn").onclick = () => {

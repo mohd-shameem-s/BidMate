@@ -280,7 +280,7 @@ class CreateRoom(BaseModel):
     password: str = Field(default = "", max_length = 80)
     organization: str = Field(default = "", max_length = 50)
     name: str = Field(min_length = 1, max_length = 20)
-    avatar: str = "😎"
+    avatar: str = Field(default = "😎", max_length = 12)
     starting_coins: int = Field(default = 1000, ge = 100, le = 100000)
     bid_increment: int = Field(default = 50, ge = 1, le = 10000)
     duration: int = Field(default = 15, ge = 5, le = 60)
@@ -291,14 +291,14 @@ class JoinRoom(BaseModel):
     password: str = Field(default = "", max_length = 80)
     organization: str = Field(default = "", max_length = 50)
     name: str = Field(min_length = 1, max_length = 20)
-    avatar: str = "🙂"
+    avatar: str = Field(default = "🙂", max_length = 12)
 
 
 class AddItem(BaseModel):
     name: str = Field(min_length = 1, max_length = 60)
     description: str = Field(default = "", max_length = 200)
-    category: str = "Other"
-    image_url: str = ""
+    category: str = Field(default = "Other", max_length = 40)
+    image_url: str = Field(default = "", max_length = 2048)
     min_bid: int = Field(ge = 1, le = 1000000)
 
 
@@ -434,7 +434,7 @@ async def start_auction(code: str, player_id: str = Depends(authenticate)):
         items = c.execute("SELECT COUNT(*) n FROM items WHERE room_code=?", (code,)).fetchone()["n"]
         if n < 2:
             raise HTTPException(400, "At least 2 players are required.")
-        if c.execute("SELECT 1 FROM players WHERE room_code=? AND id!=? AND ready=0", (code, player_id)).fetchone():
+        if c.execute("SELECT 1 FROM players WHERE room_code=? AND ready=0", (code,)).fetchone():
             raise HTTPException(409, "Wait for all members to finish their wishlists.")
         if items < 1:
             raise HTTPException(400, "Add at least one wishlist item.")

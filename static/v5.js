@@ -120,6 +120,40 @@ let extraKey = '',
     extraGeneration = 0;
 
 
+function buildAuctionSummary(snapshot, meId) {
+    const sold = snapshot.purchases || [];
+    const unsold = snapshot.items.filter(i => i.status === "unsold");
+    const myWins = sold.filter(p => p.winner_id === meId);
+    const sum = list => list.reduce((total, p) => total + Number(p.final_price || 0), 0);
+    const highest = sold.reduce((best, item) => !best || item.final_price > best.final_price ? item : best, null);
+    const me = snapshot.players.find(p => p.id === meId);
+    return {sold, unsold, myWins, totalSpent: sum(sold), mySpent: sum(myWins), highest, me};
+}
+
+function renderFinalSummary() {
+    const summary = buildAuctionSummary(state, playerId);
+    const {sold, unsold, myWins, totalSpent, mySpent, highest, me} = summary;
+    const budget = Number(state.room.starting_coins) || 0;
+    const percent = value => Math.max(0, Math.min(100, Math.round(value / Math.max(1, budget) * 100)));
+    $('resultRoomText').textContent = `Room ${roomCode} · ${sold.length + unsold.length} completed items`;
+    $('resultStats').innerHTML = [
+        ["Sold", sold.length], ["Unsold", unsold.length], ["Total spent", money(totalSpent)]
+    ].map(([label,value]) => `<div class="result-stat"><small>${label}</small><strong>${esc(value)}</strong></div>`).join("");
+    $('personalResult').innerHTML = `<h3>Your auction summary</h3>
+        <div class="personal-result-grid">
+            <div><small>Items won</small><strong>${myWins.length}</strong></div>
+            <div><small>Spent</small><strong>${esc(money(mySpent))}</strong></div>
+            <div><small>Remaining</small><strong>${esc(money(me?.balance || 0))}</strong></div>
+        </div>
+        <label for="personalResultProgress">Wallet used: ${percent(mySpent)}%</label>
+        <progress id="personalResultProgress" max="100" value="${percent(mySpent)}"></progress>
+        ${highest ? `<div class="highest-item"><small>Highest-priced item</small><strong>${esc(highest.item_name)} · ${esc(money(highest.final_price))}</strong><span>Won by ${esc(highest.winner_name || "Unknown")}</span></div>` : '<p>No items were sold.</p>'}`;
+    $('report').innerHTML = '<h3>Wallet utilization</h3>' + state.players.map(p => {
+        const spent = sold.filter(x => x.winner_id === p.id).reduce((n,x) => n + Number(x.final_price || 0), 0);
+        return `<div class="result-player-wallet"><div><b>${esc(p.name)}</b>${org(p.organization)}</div><progress max="100" value="${percent(spent)}" aria-label="${esc(p.name)} wallet used"></progress><span>${esc(money(spent))} · ${percent(spent)}%</span></div>`;
+    }).join("");
+}
+
 function renderExtras() {
     let r = state.room;
 
@@ -130,7 +164,7 @@ function renderExtras() {
             .filter(i => ['pending', 'retry'].includes(i.status))
             .slice(0, 8)
             .map(
-                i => `<p>${esc(i.name)} · ${esc(money(i.min_bid))}${i.status === 'retry' ? ' · Round 2' : ''}</p>`
+                i => `<div class="upcoming-card"><div><strong>${esc(i.name)}</strong><small>${i.status === 'retry' ? 'Round 2 · Unsold retry' : esc(i.category)}</small></div><span>${esc(money(i.min_bid))}</span></div>`
             )
             .join('') || '<p>No upcoming items</p>';
 
@@ -140,13 +174,7 @@ function renderExtras() {
     );
 
     if (r.status === 'finished') {
-        $('report').innerHTML =
-            `<h3>Auction report</h3><p>${state.purchases.length} sold · ${state.items.filter(i => i.status === 'unsold').length} unsold</p>` +
-            state.players.map(p => {
-                let spent = r.starting_coins - p.balance;
-
-                return `<div class="report-row"><b>${esc(p.name)}</b><progress max="${r.starting_coins}" value="${spent}"></progress><span>${esc(money(spent))}</span></div>`;
-            }).join('');
+        renderFinalSummary();
 
         if (extraStatus === 'live' || extraStatus === 'paused') {
             document.body.classList.add('celebrate');
@@ -397,7 +425,9 @@ function celebratePersonalWin() {
     $('winBalance').textContent =
         `Remaining wallet: ${money(win.winner_balance)}`;
 
-    popup.classList.remove('hidden');
+    popup.classList.remove('hidden', 'win-bounce');
+    void popup.offsetWidth;
+    popup.classList.add('win-bounce');
 
     clearTimeout(winTimeout);
 
