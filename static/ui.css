@@ -1,0 +1,353 @@
+
+/* ========================================
+   BIDMATE - UI DESIGN SYSTEM
+   Lightweight visual enhancements
+======================================== */
+
+/* Design tokens */
+
+:root {
+    --ui-accent: #7658ee;
+    --ui-radius: 20px;
+    --ui-fast: 150ms;
+    --ui-normal: 250ms;
+    --ui-easing: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+
+/* ========================================
+   TYPOGRAPHY
+======================================== */
+
+body,
+button,
+input,
+select,
+textarea,
+.brand,
+.hero h1,
+.room-title,
+h1,
+h2,
+h3 {
+    font-family: system-ui, -apple-system,
+        BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+    -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3 {
+    text-wrap: balance;
+}
+
+::selection {
+    background: #7658ee;
+    color: #ffffff;
+}
+
+
+/* ========================================
+   BRANDING
+======================================== */
+
+.brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    letter-spacing: -1px;
+}
+
+.brand-logo {
+    width: 38px;
+    height: 38px;
+    object-fit: contain;
+    border-radius: 10px;
+    transition: transform var(--ui-normal) var(--ui-easing);
+}
+
+
+/* ========================================
+   BACKGROUND
+======================================== */
+
+.bg-orb {
+    filter: none;
+    opacity: 0.65;
+}
+
+.orb1 {
+    background: radial-gradient(
+        circle,
+        rgba(118, 88, 238, 0.22),
+        transparent 72%
+    );
+}
+
+.orb2 {
+    background: radial-gradient(
+        circle,
+        rgba(255, 184, 77, 0.20),
+        transparent 72%
+    );
+}
+
+
+/* ========================================
+   ANIMATIONS
+======================================== */
+
+@keyframes ui-enter {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes ui-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.96);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes ui-highlight {
+    from {
+        box-shadow: 0 0 0 5px rgba(118, 88, 238, 0.22);
+    }
+
+    to {
+        box-shadow: 0 0 0 0 rgba(118, 88, 238, 0);
+    }
+}
+
+@keyframes ui-pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+
+    50% {
+        opacity: 0.5;
+    }
+}
+
+
+/* ========================================
+   PAGE TRANSITIONS
+======================================== */
+
+header {
+    animation: ui-enter 350ms var(--ui-easing) both;
+}
+
+.preferences {
+    animation: ui-enter 350ms var(--ui-easing) both;
+}
+
+#authPanel:not(.hidden),
+#home:not(.hidden),
+#game:not(.hidden),
+#dashboardPanel:not(.hidden) {
+    animation: ui-enter 350ms var(--ui-easing) both;
+}
+
+#home:not(.hidden) .create-panel {
+    animation: ui-enter 400ms var(--ui-easing) both;
+}
+
+#home:not(.hidden) .join-panel {
+    animation: ui-enter 400ms var(--ui-easing) 80ms both;
+}
+
+#readinessNotice:not(.hidden) {
+    animation: ui-pop 250ms var(--ui-easing) both;
+}
+
+
+/* ========================================
+   PANELS AND CARDS
+======================================== */
+
+.panel {
+    border-radius: var(--ui-radius);
+}
+
+.auth-panel {
+    position: relative;
+    border-top: 3px solid var(--ui-accent);
+}
+
+.create-panel,
+.join-panel {
+    transition:
+        border-color var(--ui-normal),
+        box-shadow var(--ui-normal);
+}
+
+.panel-icon {
+    transition: transform var(--ui-normal) var(--ui-easing);
+}
+
+
+/* ========================================
+   BUTTON INTERACTIONS
+======================================== */
+
+.btn {
+    min-height: 44px;
+    transition:
+        transform var(--ui-fast) var(--ui-easing),
+        background-color var(--ui-fast),
+        border-color var(--ui-fast),
+        box-shadow var(--ui-fast);
+}
+
+.btn.primary {
+    background: linear-gradient(
+        135deg,
+        #7658ee,
+        #6043d8
+    );
+    color: #ffffff;
+}
+
+.btn:not(:disabled):active {
+    transform: scale(0.97);
+}
+
+.btn:disabled {
+    transform: none;
+}
+
+.btn:focus-visible,
+.brand:focus-visible,
+.password-toggle:focus-visible {
+    outline: 2px solid var(--ui-accent);
+    outline-offset: 3px;
+}
+
+
+/* ========================================
+   FORM INTERACTIONS
+======================================== */
+
+input,
+select,
+textarea {
+    transition:
+        border-color var(--ui-fast),
+        box-shadow var(--ui-fast);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    border-color: var(--ui-accent);
+    box-shadow: 0 0 0 3px rgba(118, 88, 238, 0.15);
+}
+
+input[type="checkbox"] {
+    accent-color: var(--ui-accent);
+}
+
+
+/* ========================================
+   LIVE STATUS
+======================================== */
+
+.live-dot {
+    animation: ui-pulse 1.8s ease-in-out infinite;
+}
+
+
+/* ========================================
+   DESKTOP HOVER EFFECTS
+======================================== */
+
+@media (hover: hover) and (pointer: fine) {
+    .btn:not(:disabled):hover {
+        transform: translateY(-2px);
+    }
+
+    .brand:hover .brand-logo {
+        transform: rotate(-8deg) scale(1.06);
+    }
+
+    .create-panel:hover,
+    .join-panel:hover {
+        border-color: var(--ui-accent);
+        box-shadow: 0 12px 28px rgba(118, 88, 238, 0.12);
+    }
+
+    .create-panel:hover .panel-icon,
+    .join-panel:hover .panel-icon {
+        transform: scale(1.08);
+    }
+}
+
+
+/* ========================================
+   MOBILE OPTIMIZATION
+======================================== */
+
+@media (max-width: 600px) {
+    :root {
+        --ui-radius: 16px;
+    }
+
+    .brand-logo {
+        width: 32px;
+        height: 32px;
+    }
+
+    .btn {
+        min-height: 44px;
+    }
+
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+        font-size: 16px;
+    }
+
+    .bg-orb {
+        opacity: 0.35;
+    }
+
+    .btn:hover {
+        transform: none;
+    }
+
+    .btn:not(:disabled):active {
+        transform: scale(0.98);
+    }
+}
+
+
+/* ========================================
+   ACCESSIBILITY
+======================================== */
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
+}
