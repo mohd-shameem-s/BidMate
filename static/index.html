@@ -22,7 +22,7 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 
     <link rel="stylesheet" href="/static/style.css?v=60">
-    <link rel="stylesheet" href="/static/ui.css?v=6">
+    <link rel="stylesheet" href="/static/ui.css?v=8">
     <link rel="manifest" href="/static/manifest.json">
 
     <meta name="theme-color" content="#694be4">
@@ -75,6 +75,8 @@
             <div class="auth-content">
                 <h2>Welcome to BidMate</h2>
                 <p>Choose how to play and enter your auction arena.</p>
+
+                <p id="inviteAuthNotice" class="invite-notice hidden" role="status"></p>
 
                 <div class="auth-tabs">
                     <button class="btn ghost" data-mode="guest">Guest</button>
@@ -217,6 +219,24 @@
 
         </section>
 
+
+        <section id="directInvitePanel" class="panel direct-invite hidden" aria-labelledby="directInviteTitle">
+            <h2 id="directInviteTitle">Joining your auction</h2>
+            <p id="directInviteMessage" role="status"></p>
+            <form id="directInviteForm">
+                <div id="directPasswordField" class="hidden">
+                    <label for="directInvitePassword">Room password</label>
+                    <div class="password-wrap">
+                        <input id="directInvitePassword" type="password" maxlength="80" placeholder="Enter room password">
+                        <button type="button" class="password-toggle" data-password="directInvitePassword"
+                            aria-controls="directInvitePassword" aria-label="Show password" aria-pressed="false"></button>
+                    </div>
+                </div>
+                <p id="directInviteError" role="alert"></p>
+                <button id="directInviteRetry" class="btn primary full hidden">Join room</button>
+                <button id="cancelDirectInvite" type="button" class="btn ghost full">Return to homepage</button>
+            </form>
+        </section>
 
         <section id="home" class="hero hidden" aria-labelledby="homeTitle">
 
@@ -363,6 +383,12 @@
                         </div>
                     </div>
 
+                    <div id="inviteJoinNotice" class="invite-notice hidden">
+                        <strong id="inviteJoinText"></strong>
+                        <p id="inviteJoinHint">Enter the room password if your host set one, then join.</p>
+                        <button type="button" id="dismissInvite" class="btn ghost">Use a different code</button>
+                    </div>
+
                     <form id="joinForm">
                         <label for="joinName">Your name</label>
                         <input id="joinName" maxlength="20" placeholder="Enter your name" required>
@@ -380,7 +406,7 @@
                         </div>
 
                         <p id="joinError" role="alert"></p>
-                        <button class="btn dark full">Join the room <span aria-hidden="true">→</span></button>
+                        <button id="joinSubmit" class="btn dark full">Join the room <span aria-hidden="true">→</span></button>
                     </form>
 
                     <div class="join-room-tip">
@@ -406,10 +432,35 @@
                     <h1 class="room-title">Room <span id="roomCode"></span></h1>
                 </div>
 
-                <button class="btn ghost" id="copyCode">▣ Copy invite code</button>
+                <div class="invite-actions">
+                    <button class="btn ghost" id="copyCode">▣ Copy code</button>
+                    <button class="btn primary" id="shareInvite">↗ Share invite link</button>
+                </div>
 
             </div>
 
+
+            <div id="otherInviteNotice" class="invite-notice hidden">
+                <p id="otherInviteText"></p>
+                <div class="invite-actions">
+                    <button id="switchInvite" class="btn primary">Open invitation</button>
+                    <button id="keepCurrentRoom" class="btn ghost">Stay here</button>
+                </div>
+            </div>
+
+            <dialog id="inviteDialog" class="invite-dialog" aria-labelledby="inviteDialogTitle">
+                <h2 id="inviteDialogTitle">Invite friends</h2>
+                <p>Share this link. Friends can join after signing in or continuing as a guest.</p>
+                <label for="inviteUrl">Room invitation link</label>
+                <input id="inviteUrl" type="text" readonly>
+                <p id="inviteNetworkHint" class="muted"></p>
+                <div class="invite-actions">
+                    <button id="copyInviteLink" class="btn primary">Copy link</button>
+                    <button id="nativeShareInvite" class="btn ghost hidden">Share</button>
+                    <button id="closeInviteDialog" class="btn ghost">Done</button>
+                </div>
+                <p id="inviteCopyStatus" role="status"></p>
+            </dialog>
 
             <nav class="lobby-quick-links" aria-label="Lobby navigation">
                 <a href="#lobbyPanel" class="btn ghost">Wishlist</a>
@@ -430,8 +481,8 @@
                             <strong id="readinessCount">Waiting for players</strong>
                             <span id="readinessPercent">0%</span>
                         </div>
-                        <progress id="readinessProgress" value="0" max="1" aria-label="Non-host players ready"></progress>
-                        <small id="readinessHint">The host starts when all guests are ready.</small>
+                        <progress id="readinessProgress" value="0" max="1" aria-label="All players ready"></progress>
+                        <small id="readinessHint">Everyone, including the host, must be ready.</small>
                     </div>
 
                     <div id="players" class="players"></div>
@@ -587,7 +638,7 @@
                                 <strong id="myReadyTitle">Ready when you are</strong>
                                 <small id="myReadyHint">Finish adding items before the host starts.</small>
                             </div>
-                            <button id="readyBtn" class="btn dark">Done adding items</button>
+                            <button id="readyBtn" class="btn dark">I am ready</button>
                         </div>
 
                         <div class="section-head list-heading">
@@ -610,13 +661,28 @@
                                 <h2 id="auctionHeading">Live auction</h2>
                             </div>
 
-                            <span class="pill live-pill">● LIVE</span>
+                            <span class="pill live-pill" id="auctionLivePill">● LIVE</span>
 
                         </div>
 
                         <button id="pauseBtn" class="btn ghost hidden">Pause auction</button>
 
-                        <div id="liveItem" class="live-item"></div>
+                        <div id="liveItem" class="live-item">
+                            <div class="live-art" id="liveArt">🎁</div>
+                            <div class="live-copy">
+                                <div class="category" id="liveCategory"></div>
+                                <h2 id="liveName">Waiting for item…</h2>
+                                <p id="liveDescription"></p>
+                                <small class="muted" id="livePriceLabel">STARTING BID</small>
+                                <div class="live-price" id="livePrice">—</div>
+                                <div class="leader-label" id="liveLeader">No bids yet</div>
+                            </div>
+                            <div class="timer" id="liveTimer">
+                                <small id="timerLabel">TIME LEFT</small>
+                                <span id="timerValue">—</span>
+                                <progress id="liveTimerProgress" max="15" value="0" aria-label="Auction time remaining"></progress>
+                            </div>
+                        </div>
 
                         <div class="wallet-strip">
 
@@ -624,7 +690,10 @@
                                 <small id="myPurseHint">YOUR REMAINING PURSE</small><strong id="myPurse">—</strong>
                             </div>
 
-                            <div class="wallet-note">Your purse updates live after every win.</div>
+                            <div class="wallet-meter">
+                                <span id="walletPercent">0% remaining</span>
+                                <progress id="walletProgress" max="100" value="0" aria-label="Remaining virtual wallet"></progress>
+                            </div>
 
                         </div>
 
@@ -634,10 +703,12 @@
                                 <small>YOUR NEXT BID</small><strong id="nextBid">—</strong>
                             </div>
 
+                            <p id="bidStatus" class="bid-status" role="status"></p>
                             <div class="auction-actions">
 
                                 <input
                                     id="customBid"
+                                    aria-label="Custom bid amount (optional)"
                                     type="number"
                                     min="1"
                                     placeholder="Custom bid (optional)"
@@ -701,21 +772,23 @@
 
                     <div id="resultsPanel" class="panel hidden">
 
-                        <div class="eyebrow">AUCTION COMPLETE</div>
+                        <div class="results-banner">
+                            <div class="result-confetti" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                            <h2>That's a wrap! 🎉</h2>
+                            <p id="resultRoomText">Auction complete</p>
+                        </div>
 
-                        <h2>That's a wrap! 🎉</h2>
-
-                        <p class="muted">Here is how the room finished.</p>
-
+                        <div id="resultStats" class="result-stats"></div>
+                        <div id="personalResult" class="personal-result"></div>
+                        <div id="report"></div>
+                        <h3 class="result-section-title">Purchase comparison</h3>
                         <div id="results"></div>
 
-                        <div id="report"></div>
-
-                        <button id="rematchBtn" class="btn primary full hidden">Play again with same members</button>
-
-                        <button id="homeBtn" class="btn primary full">⌂ Return to Homepage</button>
-
-                        <button id="exportBtn" class="btn ghost">Download results CSV</button>
+                        <div class="result-actions">
+                            <button id="rematchBtn" class="btn primary full hidden">Play again with same members</button>
+                            <button id="homeBtn" class="btn dark full">⌂ Return to Homepage</button>
+                            <button id="exportBtn" class="btn ghost full">Download results CSV</button>
+                        </div>
 
                     </div>
 
@@ -790,6 +863,11 @@
 
         </aside>
 
+        <aside id="inviteWelcome" class="invite-welcome hidden" role="status" aria-live="polite">
+            <span class="invite-welcome-icon" aria-hidden="true">🎉</span>
+            <div><strong id="inviteWelcomeTitle"></strong><span id="inviteWelcomeRoom"></span></div>
+            <button id="dismissInviteWelcome" type="button" aria-label="Dismiss welcome">×</button>
+        </aside>
         <div class="toast" id="toast" role="status"></div>
 
     </main>
@@ -798,9 +876,9 @@
     <footer>BIDMATE <span>·</span> JUST FOR FUN. NO REAL MONEY.</footer>
 
 
-    <script src="/static/app.js?v=62"></script>
-    <script src="/static/v5.js?v=60"></script>
-    <script src="/static/audio.js?v=60"></script>
+    <script src="/static/app.js?v=64"></script>
+    <script src="/static/v5.js?v=62"></script>
+    <script src="/static/audio.js?v=61"></script>
     <script src="/static/password.js?v=60"></script>
 
 </body>

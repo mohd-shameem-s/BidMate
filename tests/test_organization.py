@@ -18,6 +18,7 @@ def test_organization(tmp_path, monkeypatch):
         c.post(u+'/chat',headers=j,json={'message':'Hello'})
         assert c.get(u,headers=h).json()['chat'][0]['organization']=='Team C'
         c.post(u+'/items',headers=h,json={'name':'Movie','min_bid':100}); c.post(u+'/ready?value=true',headers=j)
+        assert c.post(u+'/ready?value=true',headers=h).status_code==200
         d=c.post(u+'/start',headers=h).json()['state']; iid=d['items'][0]['id']; q=f'?item_id={iid}&round_no=1'
         c.post(u+'/bid'+q+'&amount=100',headers=h)
         assert c.get(u,headers=h).json()['items'][0]['current_bidder_organization']=='Team B'

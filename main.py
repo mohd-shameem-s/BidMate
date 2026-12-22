@@ -434,7 +434,7 @@ async def start_auction(code: str, player_id: str = Depends(authenticate)):
         items = c.execute("SELECT COUNT(*) n FROM items WHERE room_code=?", (code,)).fetchone()["n"]
         if n < 2:
             raise HTTPException(400, "At least 2 players are required.")
-        if c.execute("SELECT 1 FROM players WHERE room_code=? AND id!=? AND ready=0", (code, player_id)).fetchone():
+        if c.execute("SELECT 1 FROM players WHERE room_code=? AND ready=0", (code,)).fetchone():
             raise HTTPException(409, "Wait for all members to finish their wishlists.")
         if items < 1:
             raise HTTPException(400, "Add at least one wishlist item.")
