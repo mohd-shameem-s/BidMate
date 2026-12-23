@@ -3,5 +3,8 @@
 __pycache__
 .pytest_cache
 .git
-
 .env
+.env.*
+.neon
+.vercel
+node_modules

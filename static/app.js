@@ -125,13 +125,75 @@ async function api(url, opts = {}) {
         throw Error(d.detail || "Request failed");
     }
 
+    // HTTP responses already contain the committed room snapshot. Use it
+    // immediately instead of waiting for the next cloud WebSocket poll.
+    if (d.state?.room?.revision != null && d.state.room.code === roomCode)
+        acceptRoomState(d.state);
     return d;
 }
+
+
+let clockAnchor = null;
+
+function setCloudClock(remaining) {
+    clockAnchor = {
+        revision: state.room.revision,
+        remaining: Math.max(0, Number(remaining) || 0),
+        receivedAt: performance.now()
+    };
+}
+
+function paintCloudTimer(remaining) {
+    if (!state || state.room.status !== "live") return;
+    const item = state.items.find(i => i.status === "live");
+    const me = state.players.find(p => p.id === playerId);
+    if (!item || !me || state.auction_remaining === remaining) return;
+    const r = state.room;
+    state.auction_remaining = remaining;
+    const passed = (item.passes || []).some(p => p.player_id === playerId);
+    const next = item.current_bid === null ? item.min_bid : item.current_bid + r.bid_increment;
+    renderLiveVisual(r, item, me, passed, remaining, next);
+    $( "bidBtn" ).disabled = busy || !connected || passed || item.current_bidder_id === playerId || next > me.balance || remaining <= 0;
+    $( "passBtn" ).disabled = busy || !connected || passed || item.current_bidder_id === playerId || remaining <= 0;
+    $( "customBid" ).disabled = $( "bidBtn" ).disabled;
+    if (typeof playStateSound === "function") playStateSound();
+}
+
+function acceptRoomState(incoming) {
+    if (!incoming?.room || incoming.room.code !== roomCode) return;
+    const revision = incoming.room.revision;
+    const current = state?.room?.code === roomCode ? state.room.revision : undefined;
+    if (revision != null && current != null) {
+        if (revision < current) return;
+        if (revision === current) {
+            if (incoming.room.status === "live") {
+                const remaining = Math.min(state.auction_remaining ?? incoming.auction_remaining, incoming.auction_remaining ?? 0);
+                setCloudClock(remaining);
+                paintCloudTimer(remaining);
+            }
+            return;
+        }
+    }
+    state = incoming;
+    clockAnchor = null;
+    if (revision != null && incoming.room.status === "live")
+        setCloudClock(incoming.auction_remaining);
+    detectPasses();
+    render();
+}
+
+setInterval(() => {
+    if (!connected || !clockAnchor || state?.room?.status !== "live" ||
+        clockAnchor.revision !== state.room.revision) return;
+    const elapsed = Math.floor((performance.now() - clockAnchor.receivedAt) / 1000);
+    paintCloudTimer(Math.max(0, clockAnchor.remaining - elapsed));
+}, 250);
 
 
 function enterGame(code, pid, secret) {
     $("editOrganization").classList.add("hidden");
 
+    if (roomCode !== code) { state = null; clockAnchor = null; }
     token = secret;
     roomCode = code;
     playerId = pid;
@@ -174,10 +236,12 @@ function connect() {
         let m = JSON.parse(e.data);
 
         if (m.type === "state") {
-            state = m.data;
-
-            detectPasses();
-            render();
+            acceptRoomState(m.data);
+        } else if (m.type === "timer" && state?.room?.status === "live" &&
+            m.revision === state.room.revision && m.remaining != null) {
+            const remaining = Math.min(state.auction_remaining ?? m.remaining, m.remaining);
+            setCloudClock(remaining);
+            paintCloudTimer(remaining);
         }
     };
 
@@ -205,7 +269,12 @@ function connect() {
 
 async function loadState() {
     try {
-        state = await api(`/api/rooms/${roomCode}`);
+        const incoming = await api(`/api/rooms/${roomCode}`);
+        if (incoming.room.revision != null && state?.room?.code === roomCode &&
+            state.room.revision > incoming.room.revision) return;
+        state = incoming;
+        if (state.room.revision != null && state.room.status === "live")
+            setCloudClock(state.auction_remaining);
 
         previousPasses = new Set(
             (state.items || []).flatMap(
