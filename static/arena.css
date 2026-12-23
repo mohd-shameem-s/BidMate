@@ -149,10 +149,6 @@ body.auction-active { height: 100vh; height: 100dvh; min-height: 0; overflow: hi
 @media (prefers-reduced-motion: reduce) {
     .ambient-sky::before, .ambient-sky::after { animation: none; }
 }
-#arenaSettingsDialog { width: min(480px, calc(100% - 24px)); max-height: 85dvh; overflow: auto; margin: auto; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
-#arenaSettingsDialog:not([open]) { display: none; }
-#arenaSettingsDialog::backdrop { background: #050914b8; }
-.auction-active #arenaSettingsDialog[open] .preferences, .auction-active #arenaSettingsDialog[open] #profileBar { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 12px; }
 .auction-active #roomSidebar { position: relative; top: auto; }
 #auctionActivity .mobile-compare-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
 #auctionActivity .mobile-compare-table th,#auctionActivity .mobile-compare-table td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }

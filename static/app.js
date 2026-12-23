@@ -225,6 +225,7 @@ function enterGame(code, pid, secret) {
     $("directInvitePanel").classList.add("hidden");
     $("game").classList.remove("hidden");
 
+    navigationEnterRoom();
     connect();
     loadState();
 }
@@ -1078,7 +1079,7 @@ function render() {
         if (!wasLive) selectArena("live");
     } else {
         if ($("chatPanel").parentElement !== $("game")) $("game").append($("chatPanel"));
-        if ($("arenaSettingsDialog").open) $("arenaSettingsDialog").close();
+
     }
 
     if (!live) liveVisual = null;
@@ -1310,19 +1311,22 @@ $("readyBtn").onclick = async () => {
 };
 
 
-async function leaveCurrentRoom(message = "Leave this auction? Your existing bids and wins will be preserved.") {
-    if (!roomCode || leavingRoom || !confirm(message)) return;
+async function leaveCurrentRoom(message = "Leave this auction? Your existing bids and wins will be preserved.", ask = true) {
+    if (!roomCode || leavingRoom || (ask && !confirm(message))) return false;
     leavingRoom = true;
     try {
         await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
         exitRoom();
+        return true;
     } catch (e) {
-        if (e.status === 401) exitRoom();
-        else { leavingRoom = false; toast(e.message); }
+        if (e.status === 401 || e.status === 404) { exitRoom(); return true; }
+        leavingRoom = false;
+        toast(e.message);
+        return false;
     }
 }
 $("leaveRoomBtn").onclick = () => leaveCurrentRoom();
-$("homeBtn").onclick = () => leaveCurrentRoom("Return home and leave this room?");
+$("homeBtn").onclick = () => navigateHome();
 function selectArena(view) {
     $("game").dataset.arena = view;
     $("arenaNav").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.arena === view)));
@@ -1331,23 +1335,6 @@ $("arenaNav").addEventListener("click", e => {
     const button = e.target.closest("[data-arena]");
     if (button) selectArena(button.dataset.arena);
 });
-$("arenaSettings").onclick = () => {
-    const box = $("arenaSettingsDialog");
-    if (box.open) box.close();
-    else {
-        box.append(document.querySelector(".preferences"), $("profileBar"));
-        box.showModal();
-    }
-    $("arenaSettings").setAttribute("aria-expanded", String(box.open));
-};
-$("closeArenaSettings").onclick = () => $("arenaSettingsDialog").close();
-$("arenaSettingsDialog").addEventListener("close", () => {
-    $("preferencesAnchor").after(document.querySelector(".preferences"));
-    $("profileAnchor").after($("profileBar"));
-    $("arenaSettings").setAttribute("aria-expanded", "false");
-});
-
-
 $("exportBtn").onclick = () => {
     const cell = x =>
         '"' +
@@ -1403,7 +1390,7 @@ try {
 
 
 let mode = "guest",
-    sound = localStorage.getItem("bidmate_sound") === "on",
+    sound = localStorage.getItem("bidmate_sound") !== "off",
     audio = null,
     lastChat = "",
     lastSound = null;
@@ -1413,8 +1400,8 @@ function exitRoom() {
     localStorage.removeItem("bidmate_session");
 
     roomCode = null;
-
-    location.reload();
+    if (socket) { const old = socket; socket = null; old.close(); }
+    navigationReloadHome();
 }
 
 
@@ -1438,6 +1425,8 @@ function showProfile(p) {
     }`;
     $("profileLabel").innerHTML =
         avatarMarkup(p.avatar) + " " + esc(profileText);
+    $("menuProfile").innerHTML = $("profileLabel").innerHTML;
+    syncNavigationMenu();
 
     for (const id of ["createName", "joinName"]) {
         $(id).value = p.name;
@@ -1612,8 +1601,8 @@ $("authForm").onsubmit = async e => {
 
 
 $("logoutBtn").onclick = async () => {
+    if (!profile || leavingRoom || !confirm(roomCode ? "Leave this auction and sign out?" : "Sign out of BidMate?")) return;
     if (roomCode) {
-        if (leavingRoom || !confirm("Leave this auction and sign out?")) return;
         leavingRoom = true;
         try {
             await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
@@ -1837,9 +1826,7 @@ document.addEventListener("pointerdown", unlockAudio);
 document.addEventListener("keydown", unlockAudio);
 
 
-$("soundBtn").textContent = sound
-    ? "🔊 Sound on"
-    : "🔇 Sound off";
+updateSoundToggle();
 
 
 $("soundBtn").onclick = async () => {
@@ -1853,9 +1840,7 @@ $("soundBtn").onclick = async () => {
         sound ? "on" : "off"
     );
 
-    $("soundBtn").textContent = sound
-        ? "🔊 Sound on"
-        : "🔇 Sound off";
+    updateSoundToggle();
 
     if (sound) {
         unlockAudio();
@@ -1950,5 +1935,5 @@ async function initGoogle() {
 }
 
 
-// BidMate uses a consistent dark violet theme.
-document.documentElement.dataset.theme = "dark";
+updateSoundToggle();
+initNavigation();

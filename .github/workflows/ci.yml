@@ -38,3 +38,5 @@ jobs:
             node --check "$file" || exit 1
           done
           node tests/audio.test.cjs
+          node tests/audio_preview.test.cjs
+          node tests/navigation.test.cjs

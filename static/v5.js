@@ -245,6 +245,7 @@ window.addEventListener('beforeinstallprompt', e => {
     installEvent = e;
 
     $('installBtn').classList.remove('hidden');
+    syncNavigationMenu();
 });
 
 
@@ -255,9 +256,18 @@ $('installBtn').onclick = async () => {
         installEvent = null;
 
         $('installBtn').classList.add('hidden');
+        syncNavigationMenu();
+        if (!profile) closeNavigationMenu();
     }
 };
 
+
+window.addEventListener('appinstalled', () => {
+    installEvent = null;
+    $('installBtn').classList.add('hidden');
+    syncNavigationMenu();
+    if (!profile) closeNavigationMenu();
+});
 
 if ('serviceWorker' in navigator && window.isSecureContext)
     navigator.serviceWorker.register('/sw.js').catch(() => {});

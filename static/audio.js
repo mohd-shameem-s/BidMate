@@ -508,7 +508,8 @@ $('audioSettings').onclick = () => {
     q('audioEnabled').onchange = () => {
         sound = q('audioEnabled').checked;
         localStorage.setItem('bidmate_sound', sound ? 'on' : 'off');
-        $('soundBtn').textContent = sound ? '🔊 Sound on' : '🔇 Sound off';
+        if (typeof updateSoundToggle === 'function') updateSoundToggle();
+        else $('soundBtn').textContent = sound ? '🔊 Sound on' : '🔇 Sound off';
         if (sound) preview('feedback');
         else { ++previewRequest; stopAudio(); status('Game sounds muted. Test is still available.'); }
     };
