@@ -1,0 +1,364 @@
+/* BidMate ambient background and viewport-sized live arena. No canvas or dependencies. */
+body { isolation: isolate; }
+/* A violet aurora, faint grid and moving bands of fine particles. */
+.ambient-sky {
+    position: fixed; inset: 0; z-index: -1; pointer-events: none; overflow: hidden;
+    background:
+        radial-gradient(ellipse at 88% 8%, #d7c8ff 0%, transparent 53%),
+        radial-gradient(ellipse at 12% 88%, #e0cbff 0%, transparent 56%),
+        linear-gradient(135deg, #f8f5ff, #ede7fc 58%, #e4dcff);
+    --grid-color: #8162bd18;
+    --particle-color: #7650c260;
+    --particle-faint: #b298ef70;
+}
+[data-theme="dark"] .ambient-sky {
+    background:
+        radial-gradient(ellipse at 95% 8%, #5637a5 0%, transparent 48%),
+        radial-gradient(ellipse at 9% 91%, #3e266b 0%, transparent 55%),
+        radial-gradient(ellipse at 68% 73%, #291d55 0%, transparent 60%),
+        linear-gradient(145deg, #100c21, #1b1334 58%, #27183e);
+    --grid-color: #bda9ff11;
+    --particle-color: #d2bdff80;
+    --particle-faint: #9a78f65c;
+}
+.ambient-sky::before, .ambient-sky::after {
+    content: ""; position: absolute; inset: -100px; pointer-events: none;
+}
+.ambient-sky::before {
+    background-image:
+        linear-gradient(90deg, var(--grid-color) 1px, transparent 1px),
+        linear-gradient(var(--grid-color) 1px, transparent 1px);
+    background-size: 38px 38px;
+    mask-image: radial-gradient(ellipse at center, transparent 8%, #000 82%);
+}
+.ambient-sky::after {
+    background-image:
+        radial-gradient(circle, var(--particle-color) .65px, transparent 1.35px),
+        radial-gradient(circle, var(--particle-faint) .6px, transparent 1.25px);
+    background-size: 19px 19px, 31px 31px;
+    background-position: 0 0, 12px 8px;
+    mask-image: linear-gradient(135deg,
+        transparent 3%, #0006 14%, #000 24%, transparent 39%,
+        transparent 49%, #0009 60%, #000 69%, transparent 84%,
+        #0006 94%, transparent 100%);
+    opacity: .64;
+    animation: violet-drift 28s ease-in-out infinite alternate;
+}
+@keyframes violet-drift {
+    from { transform: translate3d(-38px, 22px, 0); }
+    to { transform: translate3d(64px, -48px, 0); }
+}
+[data-theme="dark"] header { background: transparent; }
+.presence-badge { font-size: 11px; display: inline-flex; align-items: center; gap: 5px; font-weight: 700; color: var(--muted); }
+.presence-badge i { width: 8px; height: 8px; border-radius: 100%; background: currentColor; flex: none; }
+.presence-online { color: #16865d; }
+.presence-reconnecting { color: #a66a08; }
+.presence-offline,.presence-left { color: var(--muted); }
+[data-theme="dark"] .presence-online { color: #82e5bb; }
+[data-theme="dark"] .presence-reconnecting { color: #ffd08a; }
+.rematch-panel { width: 100%; grid-column: 1/-1; padding: 16px; border: 1px solid var(--line); border-radius: 15px; background: var(--paper); }
+.rematch-panel h3 { margin: 0 0 8px; }
+.rematch-member { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.rematch-member b { margin-left: 7px; }
+.rematch-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#dashboardPanel { width: min(700px, calc(100% - 24px)); max-height: 85dvh; overflow: auto; margin: auto; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+#dashboardPanel:not([open]) { display: none; }
+#dashboardPanel::backdrop { background: #050914b8; }
+#arenaNav { display: none; }
+#auctionActivity { min-width: 0; }
+#auctionActivity .section-head { margin: 0 0 10px; }
+#auctionActivity .purchase-table-wrap { max-width: 100%; }
+#auctionActivity .mobile-comparison { display: block; }
+#auctionActivity .purchase-table-wrap { display: none; }
+#auctionActivity .upcoming, #auctionActivity .pass-list, #auctionActivity .bid-head { margin-top: 14px; }
+#auctionActivity .chat-panel { padding: 12px 0; margin: 14px 0 0; border: 0; box-shadow: none; background: transparent; }
+#auctionActivity .chat-panel form { display: flex; gap: 6px; }
+#auctionActivity .chat-panel input { min-width: 0; }
+#auctionActivity .chat-panel .btn { padding-inline: 10px; }
+#auctionActivity .mobile-compare-table { width: 100%; table-layout: fixed; font-size: 11px; overflow-wrap: anywhere; }
+#auctionActivity .mobile-compare-table th,#auctionActivity .mobile-compare-table td { padding: 6px; }
+#auctionActivity .mobile-compare-table .avatar-image { width: 22px; height: 22px; }
+/* Make the viewport the arena, with independent detail panel scroll. */
+body.auction-active { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
+.auction-active > header, .auction-active > footer { display: none; }
+.auction-active > main { display: flex; flex-direction: column; width: 100%; max-width: 1800px; height: 100%; padding: 10px 14px max(10px, env(safe-area-inset-bottom)); margin: 0 auto; min-height: 0; }
+.auction-active .preferences, .auction-active #profileBar { display: none; }
+.auction-active #game { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 7px; animation: none; }
+.auction-active #connectionStatus { font-size: 11px; margin: 0; line-height: 1.3; }
+.auction-active #game .game-top { display: flex; align-items: center; gap: 8px; flex-wrap: nowrap; justify-content: space-between; margin: 0; }
+.auction-active .game-top .eyebrow { display: none; }
+.auction-active .room-title { font-size: clamp(18px, 2vw, 27px); margin: 0; white-space: nowrap; }
+.auction-active #game .game-top .invite-actions { display: flex; width: auto; gap: 6px; flex-wrap: nowrap; }
+.auction-active #game .game-top .invite-actions .btn { padding: 7px 10px; min-height: 38px; font-size: 12px; white-space: nowrap; }
+.auction-active .room-layout { display: grid; grid-template-columns: minmax(185px, .65fr) minmax(0, 1.6fr) minmax(240px, .9fr); align-items: stretch; gap: 10px; flex: 1; min-height: 0; overflow: hidden; }
+.auction-active .room-layout > * { min-height: 0; min-width: 0; width: auto; order: initial; }
+.auction-active #roomSidebar, .auction-active #auctionActivity { overflow: auto; overscroll-behavior: contain; padding: 13px; }
+.auction-active .main-column { display: flex; flex-direction: column; }
+.auction-active #auctionPanel { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 8px; padding: 14px; }
+.auction-active #auctionPanel .section-head { margin: 0; }
+.auction-active #auctionPanel .section-head .eyebrow { display: none; }
+.auction-active #auctionPanel h2 { font-size: clamp(18px, 2vw, 26px); line-height: 1.2; margin: 0; }
+.auction-active #auctionPanel .live-item { grid-template-columns: minmax(64px, .6fr) minmax(0, 1.4fr) minmax(85px, .55fr); gap: 10px; padding: 12px; margin: 0; flex: 1; align-content: center; }
+.auction-active #auctionPanel .live-art { align-self: center; max-width: 150px; }
+.auction-active #auctionPanel .timer { padding: 8px; }
+.auction-active #auctionPanel #timerValue { font-size: clamp(26px, 4vw, 42px); }
+.auction-active #auctionPanel .wallet-strip { margin: 0; padding: 10px 12px; }
+.auction-active #auctionPanel #bidControls { position: sticky; bottom: 0; flex-shrink: 0; margin: 0; padding: 12px; box-shadow: 0 -4px 16px #0002; }
+.auction-active #auctionPanel .auction-actions { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 7px; }
+.auction-active #auctionPanel #customBid { grid-column: 1/-1; min-width: 0; min-height: 40px; }
+.auction-active #auctionPanel .auction-actions .btn { min-height: 44px; padding-inline: 7px; }
+.auction-active #auctionPanel .passed-notice { margin: 0; padding: 8px; }
+.auction-active #pauseBtn { align-self: flex-start; min-height: 36px; padding: 6px 10px; }
+.auction-active #roomSidebar .player { padding: 8px; gap: 6px; }
+.auction-active #roomSidebar .players { gap: 6px; }
+.auction-active #roomSidebar .room-actions { display: none; }
+.auction-active #roomSidebar .avatar { width: 32px; height: 32px; }
+.auction-active #roomSidebar .player-info { min-width: 0; overflow-wrap: anywhere; }
+
+/* Narrow screens have three panels, selected with a one-tap navigation bar. */
+@media (max-width: 1000px) {
+    .auction-active .room-layout { display: block; }
+    .auction-active #arenaNav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; }
+    .auction-active #arenaNav .btn { min-height: 36px; padding: 6px 4px; font-size: 12px; }
+    .auction-active #arenaNav [aria-pressed="true"] { background: #694be4; color: #fff; border-color: #8d78f5; }
+    .auction-active #roomSidebar, .auction-active #auctionActivity, .auction-active .main-column { height: 100%; }
+    .auction-active #game[data-arena="live"] #roomSidebar,
+    .auction-active #game[data-arena="live"] #auctionActivity,
+    .auction-active #game[data-arena="players"] .main-column,
+    .auction-active #game[data-arena="players"] #auctionActivity,
+    .auction-active #game[data-arena="activity"] .main-column,
+    .auction-active #game[data-arena="activity"] #roomSidebar { display: none; }
+}
+@media (max-width: 600px) {
+    .auction-active > main { padding: 7px 8px max(8px, env(safe-area-inset-bottom)); }
+    .auction-active #auctionPanel { padding: 9px; gap: 7px; }
+    .auction-active #auctionPanel .live-item { grid-template-columns: minmax(0, 68px) minmax(0,1fr); flex: 1; padding: 9px; gap: 7px; }
+    .auction-active #auctionPanel .timer { grid-column: 1/-1; display: grid; grid-template-columns: 1fr auto; gap: 4px; padding: 6px 9px; }
+    .auction-active #auctionPanel #timerValue { margin: 0; font-size: 26px; }
+    .auction-active #auctionPanel #liveTimerProgress { grid-column: 1/-1; }
+    .auction-active #auctionPanel .live-copy p { margin: 4px 0; font-size: 12px; }
+    .auction-active #auctionPanel .live-price { font-size: 25px; }
+    .auction-active #auctionPanel .wallet-strip { grid-template-columns: minmax(0,1fr) minmax(78px,.65fr); padding: 8px; gap: 6px; }
+    .auction-active #auctionPanel .wallet-strip strong { font-size: 17px; }
+    .auction-active #auctionPanel #bidControls { gap: 5px; padding: 8px; }
+    .auction-active #auctionPanel #bidControls strong { font-size: 19px; }
+    .auction-active #auctionPanel .bid-status { font-size: 11px; }
+    .auction-active #auctionPanel .leader-label { padding: 4px; font-size: 11px; }
+    .ambient-sky::after { opacity: .42; background-size: 23px 23px, 37px 37px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .ambient-sky::before, .ambient-sky::after { animation: none; }
+}
+#arenaSettingsDialog { width: min(480px, calc(100% - 24px)); max-height: 85dvh; overflow: auto; margin: auto; background: var(--paper); color: var(--ink); border: 1px solid var(--line); }
+#arenaSettingsDialog:not([open]) { display: none; }
+#arenaSettingsDialog::backdrop { background: #050914b8; }
+.auction-active #arenaSettingsDialog[open] .preferences, .auction-active #arenaSettingsDialog[open] #profileBar { display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 8px; margin-top: 12px; }
+.auction-active #roomSidebar { position: relative; top: auto; }
+#auctionActivity .mobile-compare-table { border-collapse: separate; border-spacing: 0; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; }
+#auctionActivity .mobile-compare-table th,#auctionActivity .mobile-compare-table td { text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+#auctionActivity .mobile-compare-table th:first-child { width: 25%; }
+#auctionActivity .mobile-compare-table th { color: var(--muted); }
+#auctionActivity .mobile-compare-table td small { display: block; }
+#rematchPanel { margin-block: 14px; }
+/* Keep the same bidding buttons reachable even when browsing mobile activity or players. */
+@media (max-width: 1000px) {
+    .auction-active #game:is([data-arena="players"],[data-arena="activity"]) .room-layout {
+        display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto; gap: 7px;
+    }
+    .auction-active #game:is([data-arena="players"],[data-arena="activity"]) .main-column {
+        display: flex; grid-row: 2; height: auto; max-height: 50dvh;
+    }
+    .auction-active #game:is([data-arena="players"],[data-arena="activity"]) #auctionPanel > :not(#bidControls):not(.wallet-strip) { display: none !important; }
+    .auction-active #game[data-arena="players"] #roomSidebar,
+    .auction-active #game[data-arena="activity"] #auctionActivity { grid-row: 1; height: 100%; }
+}
+.arena-head-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.auction-active #auctionPanel .wallet-strip { flex-shrink: 0; }
+.auction-active #auctionPanel .live-copy { min-width: 0; }
+.auction-active #auctionPanel .live-copy p { max-height: 4.5em; overflow: auto; }
+@media (max-width: 600px) {
+    .arena-head-actions { flex-direction: column; align-items: flex-end; gap: 4px; }
+    .auction-active #pauseBtn { min-height: 28px; padding: 4px 6px; font-size: 11px; }
+    .auction-active #auctionPanel .section-head { gap: 6px; }
+    .auction-active #auctionPanel .section-head h2 { font-size: 17px; }
+}
+@media (max-width: 600px) and (max-height: 720px) {
+    .auction-active #auctionPanel { gap: 5px; }
+    .auction-active #auctionPanel .live-item { min-height: 0; padding: 7px; gap: 5px; }
+    .auction-active #auctionPanel .live-copy p { max-height: 2em; overflow: auto; margin: 2px 0; }
+    .auction-active #auctionPanel .live-copy .category { font-size: 9px; }
+    .auction-active #auctionPanel .live-copy h2 { font-size: 16px; }
+    .auction-active #auctionPanel .live-price { font-size: 21px; margin: 2px 0; }
+    .auction-active #auctionPanel .leader-label { font-size: 10px; padding: 3px 5px; }
+    .auction-active #auctionPanel .wallet-strip { padding: 6px 8px; }
+    .auction-active #auctionPanel .wallet-strip small { font-size: 10px; }
+    .auction-active #auctionPanel #bidControls { padding: 7px; gap: 4px; }
+    .auction-active #auctionPanel #bidControls small { font-size: 10px; }
+    .auction-active #auctionPanel .auction-actions { gap: 4px; }
+    .auction-active #auctionPanel #customBid { min-height: 36px; padding-block: 6px; }
+    .auction-active #auctionPanel #timerValue { font-size: 22px; }
+}
+@media (max-width: 600px) {
+    .auction-active #auctionPanel .section-head {
+        display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center;
+    }
+    .auction-active #auctionPanel .section-head > div { width: auto; min-width: 0; }
+    .auction-active #auctionPanel .arena-head-actions { width: auto; }
+    .auction-active #auctionPanel .arena-head-actions .btn { width: auto; white-space: nowrap; }
+    .auction-active #auctionPanel .live-item { flex: 1 0 auto; grid-template-rows: auto auto; align-content: center; }
+}
+@media (max-width: 600px) and (max-height: 720px) {
+    .auction-active #bidControls > div:first-child { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+    .auction-active #bidControls > div:first-child strong { margin: 0; }
+}
+.presence-badge { margin-inline-start: 4px; }
+
+/* Host-only finish control, deliberately distinct from leaving a room. */
+#endAuctionBtn {
+    color: #a12445; background: #fff0f3; border: 1px solid #e8a3b4;
+}
+[data-theme="dark"] #endAuctionBtn {
+    color: #ffd8e2; background: #57273d; border-color: #94536c;
+}
+#endAuctionBtn:hover:not(:disabled) { filter: brightness(1.13); }
+@media (max-width: 480px) {
+    .auction-active #game .game-top .invite-actions { gap: 4px; }
+    .auction-active #game .game-top .invite-actions .btn {
+        min-height: 38px; font-size: 10.5px; padding: 6px 7px;
+    }
+    .auction-active #game .game-top .room-title { font-size: 15px; }
+}
+@media (max-width: 330px) {
+    .auction-active #game .game-top { gap: 4px; }
+    .auction-active #game .game-top .invite-actions .btn { padding-inline: 4px; }
+}
+
+/* Compact authentication: natural document flow, never cut off controls. */
+body:has(#authPanel:not(.hidden)):not(.auction-active) {
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+}
+body:has(#authPanel:not(.hidden)) > header {
+    width: 100%; height: 58px; flex-shrink: 0;
+}
+body:has(#authPanel:not(.hidden)) > main {
+    width: 100%; flex: 1; display: flex; flex-direction: column;
+    padding: 6px 24px 10px;
+}
+body:has(#authPanel:not(.hidden)) .preferences {
+    flex-shrink: 0; margin: 0 0 8px; gap: 6px;
+}
+body:has(#authPanel:not(.hidden)) .preferences .btn {
+    min-height: 36px; padding: 6px 12px;
+}
+body:has(#authPanel:not(.hidden)) > footer {
+    padding: 6px 12px 10px; margin: 0; flex-shrink: 0;
+}
+#authPanel:not(.hidden) {
+    width: 100%; max-width: 1040px; margin: auto;
+    grid-template-columns: minmax(0,.84fr) minmax(0,1.16fr);
+}
+#authPanel .auth-showcase { padding: clamp(20px,3vw,38px); gap: 12px; }
+#authPanel .auth-emblem { width: 68px; height: 68px; border-radius: 18px; }
+#authPanel .auth-showcase h1 { font-size: clamp(30px,3.4vw,44px); line-height: 1.08; }
+#authPanel .auth-perks { gap: 6px; }
+#authPanel .auth-content { padding: 22px 28px; }
+#authPanel .auth-content h2 { font-size: 24px; margin: 0 0 3px; }
+#authPanel .auth-content > p { margin: 0 0 8px; }
+#authPanel .auth-tabs { margin: 10px 0 12px; }
+#authPanel .auth-tabs .btn { min-height: 40px; padding: 7px 9px; }
+#authPanel #authForm { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px 10px; }
+#authPanel #authForm > :not(#nameField):not(#organizationField) { grid-column: 1/-1; }
+#authPanel #authForm label { margin: 0 0 4px; }
+#authPanel input:not([type=radio]) { min-height: 39px; height: 39px; }
+#authPanel #emailFields:not(.hidden) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 10px; }
+#authPanel #emailFields > label[for=profileEmail] { grid-column: 1; grid-row: 1; }
+#authPanel #profileEmail { grid-column: 1; grid-row: 2; }
+#authPanel #emailFields > label[for=profilePassword] { grid-column: 2; grid-row: 1; }
+#authPanel #emailFields > .password-wrap { grid-column: 2; grid-row: 2; }
+#authPanel #avatarPickerLabel { margin: 1px 0 6px; }
+#authPanel .avatar-picker { gap: 6px; }
+#authPanel .avatar-choice { min-height: 58px; padding: 4px 2px; gap: 2px; margin: 0; }
+#authPanel .avatar-choice img { max-width: 42px; }
+#authPanel #authSubmit { margin: 3px 0 0; min-height: 42px; }
+#authPanel #authError { margin: 0; }
+#authPanel .auth-divider { margin: 8px 0 5px; }
+#authPanel #googleHint { margin: 4px 0 0; }
+#authPanel .invite-notice { padding: 7px 10px; margin: 4px 0; }
+/* Wide desktop has room for all eight avatars in one row. */
+@media (min-width: 1000px) {
+    #authPanel .avatar-picker { grid-template-columns: repeat(8,minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+    body:has(#authPanel:not(.hidden)) > header { height: 50px; padding-inline: 12px; }
+    body:has(#authPanel:not(.hidden)) > header .tag { display: none; }
+    body:has(#authPanel:not(.hidden)) > main { padding: 4px 10px 8px; }
+    body:has(#authPanel:not(.hidden)) .preferences { justify-content: center; }
+    body:has(#authPanel:not(.hidden)) .preferences .btn { padding-inline: 8px; font-size: 11px; }
+    #authPanel:not(.hidden) { max-width: 500px; grid-template-columns: minmax(0,1fr); }
+    #authPanel .auth-showcase { display: grid; grid-template-columns: 42px 1fr; align-items: center; gap: 4px 10px; padding: 10px 14px; }
+    #authPanel .auth-emblem { width: 42px; height: 42px; grid-row: 1/3; border-radius: 11px; }
+    #authPanel .auth-showcase h1 { font-size: 20px; letter-spacing: -.5px; }
+    #authPanel .auth-showcase h1 br { display: none; }
+    #authPanel .auth-showcase h1 br::after { content: " "; }
+    #authPanel .auth-kicker, #authPanel .auth-perks, #authPanel .auth-showcase p { display: none; }
+    #authPanel .auth-showcase small { grid-column: 2; font-size: 11px; }
+    #authPanel .auth-content { padding: 14px; }
+    #authPanel .auth-content h2 { font-size: 21px; }
+    #authPanel #authForm { grid-template-columns: minmax(0,1fr); gap: 7px; }
+    #authPanel #emailFields:not(.hidden) { grid-template-columns: minmax(0,1fr); gap: 3px; }
+    #authPanel #emailFields > :is(label,input,.password-wrap) { grid-column: 1; grid-row: auto; }
+    #authPanel #emailFields > label[for=profilePassword] { grid-column: 1; grid-row: auto; margin-top: 4px; }
+    #authPanel #emailFields > label[for=profileEmail], #authPanel #profileEmail, #authPanel #emailFields > .password-wrap { grid-column: 1; grid-row: auto; }
+    #authPanel input:not([type=radio]) { font-size: 16px; }
+    #authPanel .avatar-choice img { max-width: 38px; }
+    #authPanel .avatar-choice { min-height: 54px; }
+}
+/* Preserve scroll at high zoom and small heights instead of hiding forms. */
+@media (min-width:721px) and (max-height: 650px) {
+    body:has(#authPanel:not(.hidden)) > header { height: 48px; }
+    #authPanel .auth-content { padding-block: 12px; }
+    #authPanel .auth-showcase { gap: 8px; }
+}
+/* Compact interactive sound mixer. */
+.audio-dialog { width: min(520px,94vw); max-width: 94vw; padding: 18px; border-color: #7663b46b; }
+.audio-dialog h2 { margin: 0 0 8px; }
+.audio-dialog .audio-options { grid-template-columns: 1fr; gap: 4px; margin: 10px 0; }
+.audio-option { display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--line); padding: 2px 0; }
+.audio-option .audio-check { flex: 1; min-width: 0; margin: 0; }
+.audio-option .audio-test { font-size: 12px; min-height: 34px; padding: 4px 10px; flex: none; }
+.audio-dialog #audioStatus { font-size: 12px; color: var(--muted); min-height: 2.6em; margin: 6px 0; }
+.audio-dialog #audioThemeDescription { color: var(--muted); font-size: 12px; margin: 5px 0 0; }
+.audio-dialog .audio-check input { min-height: 0; padding: 0; }
+
+@media (min-width: 640px) {
+    .audio-dialog { width: min(640px,94vw); }
+    .audio-dialog .audio-options { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 12px; }
+}
+.audio-dialog > label:not(.audio-check) { margin: 6px 0 4px; }
+.audio-dialog #audioVolume { height: 24px; }
+.audio-dialog #audioTheme { height: 38px; }
+.audio-dialog .audio-actions { position: sticky; bottom: -1px; background: var(--paper); padding-top: 5px; }
+@media (max-width: 720px) {
+    /* Brand remains in header; put signup fields first on small screens. */
+    #authPanel:has(button[data-mode="signup"].selected) .auth-showcase { display: none; }
+}
+@media (max-width: 720px) and (max-height: 760px) {
+    #authPanel .auth-showcase { display: none; }
+    #authPanel .auth-content { padding: 12px; }
+}
+
+/* Keep homepage actions near the top; expanded guide/forms may scroll. */
+body:has(#home:not(.hidden)) > header { height: 60px; }
+body:has(#home:not(.hidden)) > main { padding-top: 8px; }
+#home .home-intro { padding: clamp(16px,2.3vw,28px); gap: 16px; }
+#home .home-intro h1 { font-size: clamp(30px,3.7vw,46px); margin-bottom: 8px; }
+#home .home-jump { margin-top: 12px; }
+#home .home-intro-facts { gap: 4px; padding: 8px 12px; }
+#home .home-intro-facts > div { padding-block: 5px; }
+#home .home-grid { margin-top: 12px; gap: 12px; }
+#home .home-card-heading { margin-bottom: 8px; }
+#home .create-panel, #home .join-panel { padding: 16px; }
+#home form label { margin-block: 8px 4px; }
+#home form :is(input,select):not([type=checkbox]) { min-height: 40px; }

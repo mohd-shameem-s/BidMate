@@ -9,4 +9,5 @@ for name in ("main.py", "security.py", "cloud_db.py"):
 for file in sorted((root / "static").glob("*.js")):
     subprocess.run(["node", "--check", str(file)], check=True)
 subprocess.run(["node", str(root / "tests/audio.test.cjs")], check=True, cwd=root)
+subprocess.run(["node", str(root / "tests/audio_preview.test.cjs")], check=True, cwd=root)
 print("BidMate build checks passed.")

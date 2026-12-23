@@ -2,6 +2,7 @@ let profile = null;
 
 let token = null,
     busy = false,
+    endingAuction = false,
     connected = false,
     roomCode = null,
     playerId = null,
@@ -122,7 +123,9 @@ async function api(url, opts = {}) {
         if (typeof playSound === "function")
             playSound("error");
 
-        throw Error(d.detail || "Request failed");
+        const error = Error(d.detail || "Request failed");
+        error.status = r.status;
+        throw error;
     }
 
     // HTTP responses already contain the committed room snapshot. Use it
@@ -159,6 +162,18 @@ function paintCloudTimer(remaining) {
     if (typeof playStateSound === "function") playStateSound();
 }
 
+function applyPresence(statuses) {
+    if (!state || !statuses) return;
+    let changed = false;
+    for (const p of state.players) {
+        if (statuses[p.id] && p.presence !== statuses[p.id]) {
+            p.presence = statuses[p.id];
+            changed = true;
+        }
+    }
+    if (changed) render();
+}
+
 function acceptRoomState(incoming) {
     if (!incoming?.room || incoming.room.code !== roomCode) return;
     const revision = incoming.room.revision;
@@ -166,6 +181,7 @@ function acceptRoomState(incoming) {
     if (revision != null && current != null) {
         if (revision < current) return;
         if (revision === current) {
+            applyPresence(Object.fromEntries(incoming.players.map(p => [p.id, p.presence])));
             if (incoming.room.status === "live") {
                 const remaining = Math.min(state.auction_remaining ?? incoming.auction_remaining, incoming.auction_remaining ?? 0);
                 setCloudClock(remaining);
@@ -214,6 +230,28 @@ function enterGame(code, pid, secret) {
 }
 
 
+let heartbeatBusy = false, leavingRoom = false;
+
+async function sendHeartbeat() {
+    if (!roomCode || !token || heartbeatBusy || leavingRoom) return;
+    const code = roomCode, session = token;
+    heartbeatBusy = true;
+    try {
+        const response = await fetch(`/api/rooms/${code}/presence`, {
+            method: "POST", headers: {Authorization: `Bearer ${session}`}, cache: "no-store"
+        });
+        if (!leavingRoom && roomCode === code && token === session && response.status === 401) {
+            exitRoom();
+        }
+    } catch {} finally {
+        heartbeatBusy = false;
+    }
+}
+setInterval(sendHeartbeat, 9000);
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) sendHeartbeat();
+});
+
 function connect() {
     if (socket)
         socket.close();
@@ -224,8 +262,11 @@ function connect() {
         `${proto}://${location.host}/ws/${roomCode}?token=${encodeURIComponent(token)}`
     );
 
+    const activeSocket = socket;
     socket.onopen = () => {
+        if (socket !== activeSocket) return;
         connected = true;
+        sendHeartbeat();
 
         $("connectionStatus").textContent = "Connected";
 
@@ -233,19 +274,25 @@ function connect() {
     };
 
     socket.onmessage = e => {
+        if (socket !== activeSocket) return;
         let m = JSON.parse(e.data);
 
         if (m.type === "state") {
             acceptRoomState(m.data);
-        } else if (m.type === "timer" && state?.room?.status === "live" &&
-            m.revision === state.room.revision && m.remaining != null) {
-            const remaining = Math.min(state.auction_remaining ?? m.remaining, m.remaining);
-            setCloudClock(remaining);
-            paintCloudTimer(remaining);
+        } else if (m.type === "presence") {
+            applyPresence(m.presence);
+        } else if (m.type === "timer" && state && m.revision === state.room.revision) {
+            applyPresence(m.presence);
+            if (state.room.status === "live" && m.remaining != null) {
+                const remaining = Math.min(state.auction_remaining ?? m.remaining, m.remaining);
+                setCloudClock(remaining);
+                paintCloudTimer(remaining);
+            }
         }
     };
 
     socket.onclose = e => {
+        if (socket !== activeSocket) return;
         connected = false;
 
         $("connectionStatus").textContent =
@@ -253,6 +300,7 @@ function connect() {
 
         render();
 
+        if (leavingRoom) return;
         if (e.code === 1008) {
             exitRoom();
             return;
@@ -260,7 +308,7 @@ function connect() {
 
         if (roomCode)
             setTimeout(() => {
-                if (!socket || socket.readyState === WebSocket.CLOSED)
+                if (roomCode && !leavingRoom && (!socket || socket.readyState === WebSocket.CLOSED))
                     connect();
             }, 1800);
     };
@@ -287,8 +335,8 @@ async function loadState() {
         render();
 
     } catch (e) {
-        exitRoom();
-        toast(e.message);
+        if (e.status === 401 || e.status === 404) exitRoom();
+        else toast("Connection interrupted. Reconnecting…");
     }
 }
 
@@ -549,9 +597,7 @@ $("dismissInvite").onclick = () => {
 
 $("keepCurrentRoom").onclick = clearInvite;
 $("switchInvite").onclick = () => {
-    if (!pendingInvite) return;
-    if (!confirm("Open this invitation? This will clear your current room session from this browser, but will not remove your player from the old room.")) return;
-    exitRoom();
+    if (pendingInvite) leaveCurrentRoom("Leave your current auction and open this invitation?");
 };
 
 syncInviteUI();
@@ -697,7 +743,16 @@ async function removeItem(id) {
 
 
 // All members, including the host, must mark themselves ready.
+function isAvailable(p) {
+    return !p.presence || ["online", "reconnecting"].includes(p.presence);
+}
+function presenceBadge(p) {
+    const labels = {online:"Online", reconnecting:"Reconnecting", offline:"Offline", left:"Left"};
+    const status = labels[p.presence] ? p.presence : "online";
+    return `<span class="presence-badge presence-${status}"><i aria-hidden="true"></i>${labels[status]}</span>`;
+}
 function lobbyReadiness(room, players) {
+    players = players.filter(isAvailable);
     const ready = players.filter(p => p.ready).length;
     return {
         total: players.length,
@@ -722,7 +777,7 @@ function lobbyPlayerCard(p, room) {
             <b>${esc(p.name)}${p.id === playerId ? ' <em class="you-tag">YOU</em>' : ''}</b>
             ${org(p.organization)}
             <small class="lobby-wallet">${esc(money(p.balance))}</small>
-            ${host ? '<span class="lobby-player-status status-host">Host</span> ' : ""}<span class="lobby-player-status status-${status[0]}">${status[1]}</span>
+            ${presenceBadge(p)} ${host ? '<span class="lobby-player-status status-host">Host</span> ' : ""}<span class="lobby-player-status status-${status[0]}">${status[1]}</span>
         </div>
     </div>`;
 }
@@ -784,6 +839,7 @@ function renderLiveVisual(room, item, me, passed, remaining, next) {
             : "No bids yet";
     $("liveLeader").classList.toggle("is-leading", leading);
     $("timerValue").textContent = `${remaining}s`;
+    $("arenaNav").querySelector('[data-arena="live"]').textContent = `Live · ${remaining}s`;
     $("liveTimerProgress").max = room.duration;
     $("liveTimerProgress").value = Math.max(0, Math.min(room.duration, remaining));
     const paused = room.status === "paused";
@@ -821,8 +877,8 @@ function render() {
     let r = state.room,
         me = state.players.find(p => p.id === playerId);
 
-    if (!me) {
-        exitRoom();
+    if (!me || me.presence === "left") {
+        if (!leavingRoom) exitRoom();
         return;
     }
 
@@ -861,8 +917,8 @@ function render() {
         $("readinessHint").textContent = readiness.total < 2
             ? "Invite at least one more player."
             : readiness.ready === readiness.total
-                ? "Everyone is ready, including the host."
-                : "Waiting for all players, including the host.";
+                ? "All available players are ready."
+                : "Waiting for available players, including the host.";
         $("myReadyTitle").textContent = me.ready ? "You are ready" : "Ready when you are";
         $("myReadyHint").textContent = me.ready
             ? "Wait for the host, or edit your wishlist."
@@ -873,7 +929,7 @@ function render() {
     }
 
     $("roomCode").textContent = roomCode;
-    $("playerCount").textContent = `${state.players.length}/8`;
+    $("playerCount").textContent = `${state.players.filter(p => p.presence !== "left").length}/8`;
     $("settingCoins").textContent = coins(r.starting_coins);
     $("settingIncrement").textContent = coins(r.bid_increment);
     $("settingDuration").textContent = r.duration + "s";
@@ -890,16 +946,7 @@ function render() {
         };padding-inline-start:6px"><b>${esc(p.name)} ${p.id === playerId
             ? '<em class="you-tag">YOU</em>'
             : ''
-        }</b>${org(p.organization)}<small>🪙 ${money(p.balance)} · ${p.id === r.host_id
-            ? "Host"
-            : p.ready
-                ? "Ready"
-                : p.readiness_request === "waiting"
-                    ? "Needs more time"
-                    : p.readiness_request === "requested"
-                        ? "Reminder sent"
-                        : "Adding items"
-        }</small></div>${p.id === r.host_id
+        }</b>${org(p.organization)}<small>🪙 ${money(p.balance)}</small>${presenceBadge(p)}</div>${p.id === r.host_id
             ? '<span class="host-label">HOST</span>'
             : ''
         }</div>`
@@ -934,14 +981,14 @@ function render() {
 
     $("startBtn").disabled =
         !lobby || r.host_id !== playerId ||
-        state.players.length < 2 ||
+        readiness.total < 2 ||
         state.items.length === 0 ||
-        state.players.some(p => !p.ready);
+        readiness.ready !== readiness.total || !isAvailable(me);
 
     $("startBtn").textContent = r.host_id === playerId ? "Start auction ⚡" : "Start auction · Host only";
     $("hostHint").textContent = r.host_id === playerId
         ? (
-            state.players.length < 2
+            readiness.total < 2
                 ? "Waiting for at least one more player."
                 : state.items.length === 0
                     ? "Add at least one item to start."
@@ -976,6 +1023,9 @@ function render() {
 
     const host = r.host_id === playerId;
 
+    $("endAuctionBtn").classList.toggle("hidden", !host || !live);
+    $("endAuctionBtn").disabled = endingAuction || !connected;
+
     $("hostControls").classList.toggle(
         "hidden",
         !host || finished
@@ -985,7 +1035,7 @@ function render() {
     const old = target.value;
 
     const options = state.players
-        .filter(p => p.id !== playerId)
+        .filter(p => p.id !== playerId && p.presence !== "left")
         .map(
             p => `<option value="${esc(p.id)}">${esc(p.name)}</option>`
         ).join('');
@@ -1014,7 +1064,22 @@ function render() {
     if (typeof renderExtras === "function")
         renderExtras();
 
+    const wasLive = document.body.classList.contains("auction-active");
     document.body.classList.toggle("auction-active", live);
+    $("arenaNav").classList.toggle("hidden", !live);
+    $("arenaSettings").classList.toggle("hidden", !live);
+    $("auctionActivity").classList.toggle("hidden", !live);
+    $("copyCode").classList.toggle("hidden", live);
+    $("shareInvite").classList.toggle("hidden", live);
+    const layout = $("roomSidebar").parentElement;
+    if (live) {
+        if ($("auctionActivity").parentElement !== layout) layout.append($("auctionActivity"));
+        if ($("chatPanel").parentElement !== $("auctionActivity")) $("auctionActivity").append($("chatPanel"));
+        if (!wasLive) selectArena("live");
+    } else {
+        if ($("chatPanel").parentElement !== $("game")) $("game").append($("chatPanel"));
+        if ($("arenaSettingsDialog").open) $("arenaSettingsDialog").close();
+    }
 
     if (!live) liveVisual = null;
 
@@ -1245,13 +1310,42 @@ $("readyBtn").onclick = async () => {
 };
 
 
-$("homeBtn").onclick = () => {
-    localStorage.removeItem('bidmate_session');
-
-    roomCode = null;
-
-    location.reload();
+async function leaveCurrentRoom(message = "Leave this auction? Your existing bids and wins will be preserved.") {
+    if (!roomCode || leavingRoom || !confirm(message)) return;
+    leavingRoom = true;
+    try {
+        await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
+        exitRoom();
+    } catch (e) {
+        if (e.status === 401) exitRoom();
+        else { leavingRoom = false; toast(e.message); }
+    }
+}
+$("leaveRoomBtn").onclick = () => leaveCurrentRoom();
+$("homeBtn").onclick = () => leaveCurrentRoom("Return home and leave this room?");
+function selectArena(view) {
+    $("game").dataset.arena = view;
+    $("arenaNav").querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.arena === view)));
+}
+$("arenaNav").addEventListener("click", e => {
+    const button = e.target.closest("[data-arena]");
+    if (button) selectArena(button.dataset.arena);
+});
+$("arenaSettings").onclick = () => {
+    const box = $("arenaSettingsDialog");
+    if (box.open) box.close();
+    else {
+        box.append(document.querySelector(".preferences"), $("profileBar"));
+        box.showModal();
+    }
+    $("arenaSettings").setAttribute("aria-expanded", String(box.open));
 };
+$("closeArenaSettings").onclick = () => $("arenaSettingsDialog").close();
+$("arenaSettingsDialog").addEventListener("close", () => {
+    $("preferencesAnchor").after(document.querySelector(".preferences"));
+    $("profileAnchor").after($("profileBar"));
+    $("arenaSettings").setAttribute("aria-expanded", "false");
+});
 
 
 $("exportBtn").onclick = () => {
@@ -1518,8 +1612,15 @@ $("authForm").onsubmit = async e => {
 
 
 $("logoutBtn").onclick = async () => {
-    if (roomCode && !confirm("Leave this browser session?"))
-        return;
+    if (roomCode) {
+        if (leavingRoom || !confirm("Leave this auction and sign out?")) return;
+        leavingRoom = true;
+        try {
+            await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
+        } catch (e) {
+            if (e.status !== 401) { leavingRoom = false; toast(e.message); return; }
+        }
+    }
 
     try {
         await fetch('/api/profile/logout', {
@@ -1593,6 +1694,25 @@ $("removeBtn").onclick = () => {
 $("pauseBtn").onclick = () => control(
     state.room.status === "paused" ? "resume" : "pause"
 );
+
+$("endAuctionBtn").onclick = async () => {
+    if (endingAuction || !connected || !state || state.room.host_id !== playerId ||
+        !["live", "paused"].includes(state.room.status)) return;
+    if (!confirm("End this auction for everyone? The current eligible highest bidder wins, all remaining items become unsold, and everyone sees the results.")) return;
+
+    const code = roomCode;
+    const generation = state.room.generation;
+    endingAuction = true;
+    $("endAuctionBtn").disabled = true;
+    try {
+        await api(`/api/rooms/${code}/control/end?generation=${generation}`, {method: "POST"});
+    } catch (e) {
+        toast(e.message);
+    } finally {
+        endingAuction = false;
+        if (roomCode === code) $("endAuctionBtn").disabled = !connected;
+    }
+};
 
 
 function renderChat() {
@@ -1697,8 +1817,8 @@ const tunes = {
 };
 
 
-function unlockAudio() {
-    if (!sound)
+function unlockAudio(force = false) {
+    if (!sound && force !== true)
         return;
 
     try {
@@ -1830,16 +1950,5 @@ async function initGoogle() {
 }
 
 
-document.documentElement.dataset.theme =
-    localStorage.getItem("bidmate_theme") === "light" ? "light" : "dark";
-
-
-$("themeBtn").onclick = () => {
-    const t = document.documentElement.dataset.theme === "dark"
-        ? "light"
-        : "dark";
-
-    document.documentElement.dataset.theme = t;
-
-    localStorage.setItem("bidmate_theme", t);
-};
+// BidMate uses a consistent dark violet theme.
+document.documentElement.dataset.theme = "dark";
