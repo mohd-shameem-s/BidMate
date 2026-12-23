@@ -81,7 +81,7 @@ $('dashboardBtn').onclick = async () => {
             headers: profileHeaders()
         });
 
-        $('dashboardPanel').classList.remove('hidden');
+        if (!$('dashboardPanel').open) $('dashboardPanel').showModal();
 
         $('dashboardContent').innerHTML =
             `<p>Auctions played: ${rows.length} · Items won: ${rows.reduce((n, r) => n + r.won, 0)}</p>` +
@@ -98,22 +98,53 @@ $('dashboardBtn').onclick = async () => {
 
 
 $('closeDashboard').onclick = () =>
-    $('dashboardPanel').classList.add('hidden');
+    $('dashboardPanel').close();
 
 
-$('rematchBtn').onclick = async () => {
-    if (!confirm('Start a new game with the same members and wishlist?'))
-        return;
-
+let rematchBusy = false, rematchNoticeScope = "";
+async function rematchAction(path, params = "") {
+    if (rematchBusy || !state) return;
+    rematchBusy = true;
+    renderRematch();
     try {
-        await api(`/api/rooms/${roomCode}/rematch`, {
-            method: 'POST'
-        });
-    } catch (e) {
-        toast(e.message);
+        await api(`/api/rooms/${roomCode}/rematch${path}?generation=${state.room.generation}${params}`, {method:"POST"});
+    } catch (e) { toast(e.message); }
+    finally {
+        rematchBusy = false;
+        if (state) renderRematch();
     }
+}
+$('rematchRequest').onclick = () => rematchAction("/request");
+$('rematchAccept').onclick = () => rematchAction("/respond", "&accept=true");
+$('rematchDecline').onclick = () => rematchAction("/respond", "&accept=false");
+$('rematchBtn').onclick = () => {
+    if (confirm("Start with confirmed online players only? Other members will leave the room and their wishlist entries will not carry over.")) rematchAction("");
 };
 
+function renderRematch() {
+    const r = state.room, me = state.players.find(p => p.id === playerId);
+    if (r.status !== "finished" || !me) return;
+    const host = r.host_id === playerId;
+    const open = !!r.rematch_open;
+    const scope = `${roomCode}:${r.generation}`;
+    if (!host && open && me.rematch_response === "pending" && rematchNoticeScope !== scope) {
+        rematchNoticeScope = scope;
+        toast("Rematch invitation! Accept or decline above the results.");
+    }
+    const confirmed = state.players.filter(p => p.presence === "online" && p.rematch_response === "accepted");
+    $('rematchHint').textContent = !open
+        ? host ? "Invite everyone to play again. Only online players who accept will continue." : "Waiting for the host to invite players."
+        : `${confirmed.length} confirmed online · At least two including the host are required.`;
+    $('rematchMembers').innerHTML = state.players.map(p => {
+        const label = p.presence === "left" ? "Left" : p.rematch_response === "accepted" ? "Accepted" : p.rematch_response === "declined" ? "Declined" : open ? "Waiting" : "Not invited";
+        return `<div class="rematch-member"><span>${esc(p.name)}${p.id === r.host_id ? " · Host" : ""}</span><span>${presenceBadge(p)} <b>${label}</b></span></div>`;
+    }).join("");
+    const controls = {rematchRequest:host && !open, rematchAccept:!host && open && me.rematch_response !== "accepted", rematchDecline:!host && open && me.rematch_response !== "declined", rematchBtn:host && open};
+    for (const [id, visible] of Object.entries(controls)) {
+        $(id).classList.toggle("hidden", !visible);
+        $(id).disabled = rematchBusy || !connected || (id === "rematchBtn" && (confirmed.length < 2 || !confirmed.some(p => p.id === playerId)));
+    }
+}
 
 let extraKey = '',
     extraStatus = '',
@@ -168,12 +199,8 @@ function renderExtras() {
             )
             .join('') || '<p>No upcoming items</p>';
 
-    $('rematchBtn').classList.toggle(
-        'hidden',
-        r.host_id !== playerId || r.status !== 'finished'
-    );
-
     if (r.status === 'finished') {
+        renderRematch();
         renderFinalSummary();
 
         if (extraStatus === 'live' || extraStatus === 'paused') {
@@ -315,7 +342,7 @@ function renderReadiness() {
         lobby = r.status === 'lobby';
 
     const waiting = state.players.filter(
-        p => p.id !== playerId && !p.ready
+        p => p.id !== playerId && isAvailable(p) && !p.ready
     );
 
     $('requestReady').classList.toggle(

@@ -164,3 +164,11 @@ def init_postgres(url):
         if not db.conn.execute("SELECT 1 FROM bidmate_schema WHERE version=2").fetchone():
             db.conn.execute(SCHEMA, prepare=False)
             db.conn.execute("INSERT INTO bidmate_schema(version) VALUES(2)")
+        if not db.conn.execute("SELECT 1 FROM bidmate_schema WHERE version=3").fetchone():
+            db.conn.execute("""
+                ALTER TABLE rooms ADD COLUMN IF NOT EXISTS rematch_open INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN IF NOT EXISTS last_seen TEXT DEFAULT '';
+                ALTER TABLE players ADD COLUMN IF NOT EXISTS left_room INTEGER NOT NULL DEFAULT 0;
+                ALTER TABLE players ADD COLUMN IF NOT EXISTS rematch_response TEXT NOT NULL DEFAULT '';
+                INSERT INTO bidmate_schema(version) VALUES(3);
+            """, prepare=False)

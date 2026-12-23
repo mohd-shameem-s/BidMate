@@ -16,7 +16,9 @@ def test_rematch_history_password_style(tmp_path,monkeypatch):
         assert c.post(u+'/bid'+q+'&amount=100',headers=h).status_code==200
         assert c.post(u+'/pass'+q,headers=j).json()['state']['room']['status']=='finished'
         assert c.get('/api/dashboard',headers=ph).json()[0]['spent']==100
-        assert c.post(u+'/rematch',headers=j).status_code==403
-        d=c.post(u+'/rematch',headers=h).json()['state'];assert d['room']['status']=='lobby' and d['room']['generation']==2 and d['items'][0]['id']!=iid
+        assert c.post(u+'/rematch?generation=1',headers=j).status_code==403
+        assert c.post(u+'/rematch/request?generation=1',headers=h).status_code==200
+        assert c.post(u+'/rematch/respond?generation=1&accept=true',headers=j).status_code==200
+        d=c.post(u+'/rematch?generation=1',headers=h).json()['state'];assert d['room']['status']=='lobby' and d['room']['generation']==2 and d['items'][0]['id']!=iid
         assert all(p['balance']==1000 for p in d['players']);assert len(c.get('/api/dashboard',headers=ph).json())==1
         assert c.get('/sw.js').status_code==200
