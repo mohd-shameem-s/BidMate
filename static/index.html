@@ -14,9 +14,11 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
 
+    <script>try { if (localStorage.getItem("bidmate_theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
     <link rel="stylesheet" href="/static/style.css?v=60">
     <link rel="stylesheet" href="/static/ui.css?v=8">
-    <link rel="stylesheet" href="/static/arena.css?v=violet3">
+    <link rel="stylesheet" href="/static/arena.css?v=110">
+    <link rel="stylesheet" href="/static/navigation.css?v=110">
     <link rel="manifest" href="/static/manifest.json?v=gavel3">
     <link rel="apple-touch-icon" href="/static/bidmate-apple-180.png">
 
@@ -28,7 +30,7 @@
     <div class="ambient-sky" aria-hidden="true"></div>
 
     <header>
-        <a class="brand" href="/" onclick="location.reload();return false">
+        <a class="brand" href="/" id="brandHome">
             <img
                 src="/static/favicon.png"
                 alt=""
@@ -38,18 +40,13 @@
             >
             <span>BidMate</span>
         </a>
-        <span class="tag">FRIENDS AUCTION CLUB</span>
+        <div class="header-tools">
+            <span class="tag">FRIENDS AUCTION CLUB</span>
+            <button type="button" id="menuToggle" class="menu-toggle hidden" aria-label="Open menu" aria-controls="sideMenu" aria-expanded="false"><span class="menu-bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+        </div>
     </header>
 
     <main>
-
-        <span id="preferencesAnchor" hidden></span>
-        <div class="preferences">
-            <button id="installBtn" class="btn ghost hidden">Install app</button>
-            <button id="soundBtn" class="btn ghost">Sound off</button>
-            <button id="audioSettings" class="btn ghost">♫ Audio settings</button>
-        </div>
-
 
         <section id="authPanel" class="panel auth-panel">
 
@@ -191,20 +188,35 @@
         </section>
 
 
-        <span id="profileAnchor" hidden></span>
-        <div id="profileBar" class="hidden">
+        <div id="profileBar" class="hidden"><span id="profileLabel"></span></div>
 
-            <span id="profileLabel"></span>
-
-            <button id="teamStyleBtn" class="btn ghost">Team style</button>
-            <button id="dashboardBtn" class="btn ghost">History</button>
-            <button id="editOrganization" class="btn ghost">Edit team</button>
-            <button id="logoutBtn" class="btn ghost">Sign out</button>
-
-        </div>
-
-
-        <dialog id="arenaSettingsDialog" class="panel" aria-labelledby="arenaSettingsTitle"><h2 id="arenaSettingsTitle">Auction settings</h2><button id="closeArenaSettings" class="btn ghost">Close settings</button></dialog>
+        <dialog id="sideMenu" aria-labelledby="menuTitle">
+            <div class="drawer-heading">
+                <h2 id="menuTitle">Menu</h2>
+                <button type="button" id="menuClose" class="menu-toggle" aria-label="Close menu"><span class="menu-bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
+            </div>
+            <div class="drawer-content">
+                <div id="menuProfile" class="drawer-profile hidden"></div>
+                <div id="menuPreferences" class="drawer-group hidden">
+                    <h3>Appearance</h3>
+                    <div class="theme-switch" role="group" aria-label="Colour theme">
+                        <button type="button" id="lightTheme" aria-pressed="false"><span aria-hidden="true">☀</span> Light</button>
+                        <button type="button" id="darkTheme" aria-pressed="true"><span aria-hidden="true">☾</span> Dark</button>
+                    </div>
+                    <h3>Sound</h3>
+                    <button id="soundBtn" class="drawer-action" type="button" aria-pressed="true">Sound on</button>
+                    <button id="audioSettings" class="drawer-action" type="button">♫ Audio settings</button>
+                </div>
+                <div id="menuAccount" class="drawer-group hidden">
+                    <h3>My account</h3>
+                    <button id="teamStyleBtn" class="drawer-action" type="button">Team style</button>
+                    <button id="dashboardBtn" class="drawer-action" type="button">Auction history</button>
+                    <button id="editOrganization" class="drawer-action" type="button">Edit team</button>
+                </div>
+                <button id="installBtn" class="drawer-action hidden" type="button">Install app</button>
+                <button id="logoutBtn" class="drawer-action drawer-logout hidden" type="button">Sign out</button>
+            </div>
+        </dialog>
         <dialog id="dashboardPanel" class="panel" aria-labelledby="historyTitle">
 
             <h2 id="historyTitle">My auction history</h2>
@@ -429,7 +441,7 @@
                 </div>
 
                 <div class="invite-actions">
-                    <button class="btn ghost hidden" id="arenaSettings">Settings</button>
+                    <button type="button" class="menu-toggle hidden" id="arenaSettings" aria-label="Open menu" aria-controls="sideMenu" aria-expanded="false"><span class="menu-bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
                     <button class="btn ghost" id="leaveRoomBtn">Leave room</button>
                     <button class="btn ghost hidden" id="endAuctionBtn">End auction</button>
                     <button class="btn ghost" id="copyCode">▣ Copy code</button>
@@ -785,6 +797,7 @@
                             <p id="resultRoomText">Auction complete</p>
                         </div>
 
+                        <div class="result-home-action"><button id="homeBtn" class="btn ghost" type="button">⌂ Return to Home</button></div>
                             <section id="rematchPanel" class="rematch-panel">
                                 <h3>Play again?</h3>
                                 <p id="rematchHint" role="status"></p>
@@ -804,7 +817,6 @@
 
                         <div class="result-actions">
 
-                            <button id="homeBtn" class="btn dark full">⌂ Return to Homepage</button>
                             <button id="exportBtn" class="btn ghost full">Download results CSV</button>
                         </div>
 
@@ -891,12 +903,13 @@
     </main>
 
 
-    <footer>BIDMATE <span>·</span> JUST FOR FUN. NO REAL MONEY.</footer>
+    <footer><div>© 2027 BidMate. All rights reserved.</div><div>Just for fun. No real money.</div></footer>
 
 
-    <script src="/static/app.js?v=violet3"></script>
-    <script src="/static/v5.js?v=arena1"></script>
-    <script src="/static/audio.js?v=violet3"></script>
+    <script src="/static/navigation.js?v=110"></script>
+    <script src="/static/app.js?v=110"></script>
+    <script src="/static/v5.js?v=110"></script>
+    <script src="/static/audio.js?v=110"></script>
     <script src="/static/password.js?v=60"></script>
 
 </body>

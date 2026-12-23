@@ -8,7 +8,7 @@
 
 **Create a room. Invite your friends. Make your bid.**
 
-![Version](https://img.shields.io/badge/Version-1.0.0-7658EE?style=flat-square)
+![Version](https://img.shields.io/badge/Version-1.1.0-7658EE?style=flat-square)
 ![Status](https://img.shields.io/badge/Status-Live-brightgreen?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
@@ -59,6 +59,8 @@ BidMate is hosted on Vercel with Neon PostgreSQL as its cloud database.
 ---
 
 ## Application Screenshots
+
+These screenshots show the original v1.0.0 release; v1.1.0 adds the navigation drawer and light appearance.
 
 ### Authentication
 
@@ -257,7 +259,7 @@ Playback and vibration depend on browser and device support.
 
 ## User Interface
 
-BidMate uses a consistent dark violet visual theme with:
+BidMate defaults to dark violet and includes a matching light appearance, with:
 
 - Animated gradient backgrounds
 - Lightweight moving particles
@@ -268,6 +270,9 @@ BidMate uses a consistent dark violet visual theme with:
 - Compact live auction layouts
 - Interactive welcome notifications
 - Reduced-motion accessibility support
+- Responsive animated side menu with audio, history, account and install controls
+- Saved light/dark appearance and sound preferences
+- Return to Home from results, brand navigation, and browser/PWA Back handling
 
 The frontend is built with native HTML, CSS and JavaScript without
 requiring a large JavaScript UI framework.
@@ -627,6 +632,7 @@ npm run build
 ```bash
 node tests/audio.test.cjs
 node tests/audio_preview.test.cjs
+node tests/navigation.test.cjs
 ```
 
 ### Python Syntax Validation
@@ -643,6 +649,7 @@ node --check static/audio.js
 node --check static/v5.js
 node --check static/password.js
 node --check static/sw.js
+node --check static/navigation.js
 ```
 
 ### Local Integration Testing
@@ -674,6 +681,8 @@ Smoke tests create synthetic room and player data.
 | Mobile gameplay | Manually tested |
 | Production deployment | Successful |
 | Production health endpoint | Verified |
+
+The v1.1.0 source update adds automated navigation tests. See [Navigation Update](NAVIGATION_UPDATE.md) for its scope, verification and deployment instructions. The live URL and published release link refer to the existing production release until v1.1.0 is deployed.
 
 Comprehensive production load testing and independent security
 auditing remain future improvements.
@@ -790,6 +799,7 @@ secrets must not be included in public repositories.
 
 | Version | Release |
 | --- | --- |
+| v1.1.0 | Navigation, appearance and mobile Back improvements (source update) |
 | v1.0.0 | First Official Public Release |
 
 The first official release includes multiplayer gameplay,
@@ -863,6 +873,6 @@ Create • Connect • Bid • Win
 
 If you enjoy BidMate, consider giving the repository a star.
 
-**Version 1.0.0 | Official Public Release**
+**Version 1.1.0 | Navigation & Experience Update**
 
 </div>

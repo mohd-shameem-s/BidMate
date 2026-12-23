@@ -36,7 +36,7 @@ async def lifespan(app):
             from cloud_db import close_postgres_pools
             close_postgres_pools()
 
-app = FastAPI(title = "BidMate", version = "1.0.0", lifespan = lifespan, docs_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/docs", redoc_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/redoc", openapi_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/openapi.json")
+app = FastAPI(title = "BidMate", version = "1.1.0", lifespan = lifespan, docs_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/docs", redoc_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/redoc", openapi_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/openapi.json")
 from security import security_middleware
 app.middleware("http")(security_middleware)
 app.mount("/static", StaticFiles(directory = BASE / "static"), name = "static")
@@ -429,12 +429,12 @@ def clean_name(name):
 def health():
     with db(readonly=True) as c:
         c.execute("SELECT 1").fetchone()
-    return {"status": "ok", "version": "1.0.0"}
+    return {"status": "ok", "version": "1.1.0"}
 
 
 @app.get("/")
 def home():
-    return FileResponse(BASE / "static" / "index.html")
+    return FileResponse(BASE / "static" / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 def cloud_threaded(handler):
