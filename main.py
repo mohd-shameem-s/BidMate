@@ -1,5 +1,6 @@
 import os, asyncio, random, secrets, string, sqlite3, hashlib, hmac
 from contextlib import contextmanager, asynccontextmanager
+from functools import wraps
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Optional
@@ -10,6 +11,13 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 BASE = Path(__file__).parent
+if os.getenv("BIDMATE_TESTING") != "1":
+    from dotenv import load_dotenv
+    load_dotenv(BASE / ".env.local")
+    load_dotenv(BASE / ".env")
+DATABASE_URL = "" if os.getenv("BIDMATE_TESTING") == "1" else os.getenv("DATABASE_URL", "").strip()
+if os.getenv("VERCEL") == "1" and not DATABASE_URL and os.getenv("BIDMATE_TESTING") != "1":
+    raise RuntimeError("Set DATABASE_URL before deploying BidMate to Vercel.")
 DB = Path(os.getenv("BIDMATE_DB", str(BASE / "bidmate.db")))
 @asynccontextmanager
 async def lifespan(app):
@@ -24,6 +32,9 @@ async def lifespan(app):
             await asyncio.gather(*tasks, return_exceptions = True)
         timers.clear()
         connections.clear()
+        if DATABASE_URL:
+            from cloud_db import close_postgres_pools
+            close_postgres_pools()
 
 app = FastAPI(title = "BidMate", version = "6.0.0", lifespan = lifespan, docs_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/docs", redoc_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/redoc", openapi_url = None if os.getenv("BIDMATE_PUBLIC") == "1" else "/openapi.json")
 from security import security_middleware
@@ -34,7 +45,14 @@ timers: dict[str, asyncio.Task] = {}
 
 
 @contextmanager
-def db():
+def db(room=None, *, readonly=False, changed=False):
+    if DATABASE_URL:
+        from cloud_db import postgres_db
+        with postgres_db(DATABASE_URL, room, readonly=readonly) as conn:
+            yield conn
+            if changed:
+                conn.execute("UPDATE rooms SET revision=revision+1 WHERE code=?", (room.upper(),))
+        return
     conn = sqlite3.connect(DB, timeout = 10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
@@ -51,6 +69,10 @@ def db():
 
 
 def init_db():
+    if DATABASE_URL:
+        from cloud_db import init_postgres
+        init_postgres(DATABASE_URL)
+        return
     with db() as c:
         c.executescript("""
         CREATE TABLE IF NOT EXISTS rooms(
@@ -125,7 +147,7 @@ def rowdict(row):
 
 
 def get_room(code):
-    with db() as c:
+    with db(readonly=True) as c:
         return rowdict(c.execute("SELECT * FROM rooms WHERE code=?", (code.upper(),)).fetchone())
 
 
@@ -136,31 +158,73 @@ def active_bids(c, item_id):
         ORDER BY b.amount DESC,b.id DESC""", (item_id, item_id)).fetchall()
 
 
-def snapshot(code):
-    with db() as c:
+def snapshot(code, token=None):
+    code = code.upper()
+    with db(code) as c:
+        if token is not None:
+            valid = c.execute("SELECT 1 FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code, token)).fetchone()
+            if not valid:
+                return None
         room = rowdict(c.execute("SELECT * FROM rooms WHERE code=?", (code.upper(),)).fetchone())
         if not room:
             return None
+        if DATABASE_URL and room["status"] == "live":
+            deadline = room.get("auction_ends_at")
+            if deadline and datetime.fromisoformat(deadline) <= now_utc():
+                live = c.execute("SELECT id FROM items WHERE room_code=? AND status='live'", (code.upper(),)).fetchone()
+                if live:
+                    eligible = active_bids(c, live["id"])
+                    close_item(c, code.upper(), live["id"], eligible[0] if eligible else None)
+                    c.execute("UPDATE rooms SET revision=revision+1 WHERE code=?", (code,))
+                    room = rowdict(c.execute("SELECT * FROM rooms WHERE code=?", (code.upper(),)).fetchone())
         players = [dict(x) for x in c.execute("SELECT id,name,avatar,balance,ready,readiness_request,organization,team_color,team_logo FROM players WHERE room_code=? ORDER BY joined_at", (code.upper(),))]
         items = [dict(x) for x in c.execute("SELECT * FROM items WHERE room_code=? ORDER BY position", (code.upper(),))]
         pmap = {p["id"]: p for p in players}
+        # Three batched queries instead of three queries per wishlist item.
+        recent = {}
+        for row in c.execute("""SELECT * FROM (
+                SELECT b.item_id,b.id,b.amount,b.created_at,b.player_id,p.name,p.avatar,p.organization,
+                    ROW_NUMBER() OVER (PARTITION BY b.item_id ORDER BY b.id DESC) AS rn
+                FROM bids b JOIN players p ON p.id=b.player_id
+                JOIN items i ON i.id=b.item_id WHERE i.room_code=?
+            ) AS ranked_bids WHERE rn<=12 ORDER BY item_id,id DESC""", (code,)):
+            bid = dict(row)
+            iid = bid.pop("item_id")
+            bid.pop("rn")
+            recent.setdefault(iid, []).append(bid)
+        passes = {}
+        for row in c.execute("""SELECT ip.item_id,ip.player_id,ip.created_at,p.name,p.avatar,p.organization
+            FROM item_passes ip JOIN players p ON p.id=ip.player_id
+            JOIN items i ON i.id=ip.item_id WHERE i.room_code=? ORDER BY ip.created_at""", (code,)):
+            passed = dict(row)
+            iid = passed.pop("item_id")
+            passes.setdefault(iid, []).append(passed)
+        leaders = {}
+        for row in c.execute("""SELECT * FROM (
+                SELECT b.item_id,b.player_id,b.amount,p.name,p.organization,
+                    ROW_NUMBER() OVER (PARTITION BY b.item_id ORDER BY b.amount DESC,b.id DESC) AS rn
+                FROM bids b JOIN players p ON p.id=b.player_id JOIN items i ON i.id=b.item_id
+                WHERE i.room_code=? AND NOT EXISTS (
+                    SELECT 1 FROM item_passes ip WHERE ip.item_id=b.item_id AND ip.player_id=b.player_id
+                )
+            ) AS ranked_leaders WHERE rn=1""", (code,)):
+            leaders[row["item_id"]] = dict(row)
         for item in items:
-            item["owner_name"] = pmap.get(item["owner_id"], {}).get("name", "Unknown")
-            item["winner_name"] = pmap.get(item["winner_id"], {}).get("name")
-            item["owner_organization"] = pmap.get(item["owner_id"], {}).get("organization", "")
-            item["winner_organization"] = pmap.get(item["winner_id"], {}).get("organization", "")
+            iid = item["id"]
+            owner = pmap.get(item["owner_id"], {})
+            winner = pmap.get(item["winner_id"], {})
+            leader = leaders.get(iid, {})
+            item["owner_name"] = owner.get("name", "Unknown")
+            item["winner_name"] = winner.get("name")
+            item["owner_organization"] = owner.get("organization", "")
+            item["winner_organization"] = winner.get("organization", "")
             item["winner_balance"] = item.get("winner_balance")
-            item["bids"] = [dict(b) for b in c.execute(
-                "SELECT b.id,b.amount,b.created_at,b.player_id,p.name,p.avatar,p.organization FROM bids b JOIN players p ON p.id=b.player_id WHERE b.item_id=? ORDER BY b.id DESC LIMIT 12",
-                (item["id"],))]
-            item["passes"] = [dict(x) for x in c.execute(
-                "SELECT ip.player_id,ip.created_at,p.name,p.avatar,p.organization FROM item_passes ip JOIN players p ON p.id=ip.player_id WHERE ip.item_id=? ORDER BY ip.created_at",
-                (item["id"],))]
-            eligible = active_bids(c, item["id"])
-            item["current_bid"] = eligible[0]["amount"] if eligible else None
-            item["current_bidder_id"] = eligible[0]["player_id"] if eligible else None
-            item["current_bidder_name"] = eligible[0]["name"] if eligible else None
-            item["current_bidder_organization"] = eligible[0]["organization"] if eligible else ""
+            item["bids"] = recent.get(iid, [])
+            item["passes"] = passes.get(iid, [])
+            item["current_bid"] = leader.get("amount")
+            item["current_bidder_id"] = leader.get("player_id")
+            item["current_bidder_name"] = leader.get("name")
+            item["current_bidder_organization"] = leader.get("organization", "")
         room.pop("password_hash", None)
         deadline = room.get("auction_ends_at")
         remaining = None
@@ -177,10 +241,12 @@ def snapshot(code):
                 sold.append({"item_id": item["id"], "item_name": item["name"], "winner_id": item["winner_id"],
                              "winner_name": item["winner_name"], "winner_organization": item["winner_organization"], "final_price": item["final_price"],
                              "winner_balance": item["winner_balance"]})
-        return {"room": room, "players": players, "items": items, "auction_remaining": remaining, "purchases": sold, "chat": [dict(x) for x in c.execute("SELECT * FROM (SELECT * FROM chat WHERE room_code=? ORDER BY id DESC LIMIT 60) ORDER BY id", (code.upper(),))]}
+        return {"room": room, "players": players, "items": items, "auction_remaining": remaining, "purchases": sold, "chat": [dict(x) for x in c.execute("SELECT * FROM (SELECT * FROM chat WHERE room_code=? ORDER BY id DESC LIMIT 60) AS recent_chat ORDER BY id", (code.upper(),))]}
 
 
 async def broadcast(code):
+    if DATABASE_URL:
+        return  # Cloud clients observe the shared database in their own WebSocket.
     data = snapshot(code)
     if not data:
         return
@@ -243,6 +309,8 @@ async def advance_auction(code, item_id, winner = None):
 
 
 def start_clock(code, item_id):
+    if DATABASE_URL:
+        return  # Persisted deadlines are settled on the next authenticated snapshot.
     old = timers.get(code)
     if old and old is not asyncio.current_task() and not old.done():
         old.cancel()
@@ -304,7 +372,7 @@ class AddItem(BaseModel):
 
 def authenticate(code: str, authorization: str = Header(default = "")):
     token = authorization.removeprefix("Bearer ")
-    with db() as c:
+    with db(readonly=True) as c:
         row = c.execute("SELECT id FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code.upper(), token)).fetchone()
     if not row:
         raise HTTPException(401, "Invalid player session.")
@@ -319,7 +387,7 @@ def clean_name(name):
 
 @app.get("/healthz")
 def health():
-    with db() as c:
+    with db(readonly=True) as c:
         c.execute("SELECT 1").fetchone()
     return {"status": "ok", "version": "6.0.0"}
 
@@ -329,7 +397,22 @@ def home():
     return FileResponse(BASE / "static" / "index.html")
 
 
+def cloud_threaded(handler):
+    """Keep synchronous database I/O off the WebSocket event loop in cloud mode.
+
+    Cloud handlers do not start local auction tasks or broadcast to local sockets.
+    SQLite keeps its original event-loop behavior.
+    """
+    @wraps(handler)
+    async def call(*args, **kwargs):
+        if DATABASE_URL:
+            return await asyncio.to_thread(lambda: asyncio.run(handler(*args, **kwargs)))
+        return await handler(*args, **kwargs)
+    return call
+
+
 @app.post("/api/rooms")
+@cloud_threaded
 async def create_room(payload: CreateRoom, authorization: str = Header(default = "")):
     code = ''.join(secrets.choice(string.ascii_uppercase + string.digits) for _ in range(6))
     player_id = secrets.token_urlsafe(12)
@@ -352,9 +435,10 @@ async def create_room(payload: CreateRoom, authorization: str = Header(default =
 
 
 @app.post("/api/rooms/{code}/join")
+@cloud_threaded
 async def join_room(code: str, payload: JoinRoom, authorization: str = Header(default = "")):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if not room:
             raise HTTPException(404, "Room code not found.")
@@ -380,9 +464,10 @@ async def join_room(code: str, payload: JoinRoom, authorization: str = Header(de
 
 
 @app.post("/api/rooms/{code}/items")
+@cloud_threaded
 async def add_item(code: str, payload: AddItem, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()
         if not room:
             raise HTTPException(404, "Room not found.")
@@ -404,9 +489,10 @@ async def add_item(code: str, payload: AddItem, player_id: str = Depends(authent
 
 
 @app.delete("/api/rooms/{code}/items/{item_id}")
+@cloud_threaded
 async def delete_item(code: str, item_id: str, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         item = c.execute("SELECT * FROM items WHERE id=? AND room_code=?", (item_id, code)).fetchone()
         room = c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()
         if not item or not room:
@@ -420,9 +506,10 @@ async def delete_item(code: str, item_id: str, player_id: str = Depends(authenti
 
 
 @app.post("/api/rooms/{code}/start")
+@cloud_threaded
 async def start_auction(code: str, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if not room:
             raise HTTPException(404, "Room not found.")
@@ -454,9 +541,10 @@ async def start_auction(code: str, player_id: str = Depends(authenticate)):
 
 
 @app.post("/api/rooms/{code}/bid")
+@cloud_threaded
 async def place_bid(code: str, amount: int, item_id: str, round_no: int, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if not room or room["status"] != "live":
             raise HTTPException(400, "No live auction.")
@@ -495,11 +583,12 @@ async def place_bid(code: str, amount: int, item_id: str, round_no: int, player_
 
 
 @app.post("/api/rooms/{code}/pass")
+@cloud_threaded
 async def pass_item(code: str, item_id: str, round_no: int, player_id: str = Depends(authenticate)):
     code = code.upper()
     next_id = None
     result = "passed"
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if not room or room["status"] != "live":
             raise HTTPException(400, "There is no live auction to pass on.")
@@ -540,8 +629,10 @@ async def pass_item(code: str, item_id: str, round_no: int, player_id: str = Dep
 @app.websocket("/ws/{code}")
 async def websocket_endpoint(ws: WebSocket, code: str):
     code = code.upper()
-    with db() as c:
-        authorized = c.execute("SELECT 1 FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code, ws.query_params.get("token", ""))).fetchone()
+    def authorize_socket():
+        with db(readonly=True) as c:
+            return c.execute("SELECT 1 FROM players WHERE room_code=? AND token=? AND expires_at>datetime('now')", (code, ws.query_params.get("token", ""))).fetchone()
+    authorized = await asyncio.to_thread(authorize_socket) if DATABASE_URL else authorize_socket()
     if not authorized:
         await ws.close(code = 1008)
         return
@@ -550,6 +641,9 @@ async def websocket_endpoint(ws: WebSocket, code: str):
         await ws.close(code = 1008)
         return
     await ws.accept()
+    if DATABASE_URL:
+        await cloud_room_socket(ws, code)
+        return
     connections.setdefault(code, set()).add(ws)
     await ws.send_json({"type": "state", "data": snapshot(code)})
     try:
@@ -569,6 +663,51 @@ async def websocket_endpoint(ws: WebSocket, code: str):
         connections.get(code, set()).discard(ws)
 
 
+def cloud_room_update(code, token, revision):
+    """Cheap authenticated version check; hydrate only when a room changes."""
+    with db(readonly=True) as c:
+        info = c.execute("""SELECT r.revision,r.status,r.auction_ends_at
+            FROM rooms r JOIN players p ON p.room_code=r.code
+            WHERE r.code=? AND p.token=? AND p.expires_at>datetime('now')""", (code, token)).fetchone()
+    if not info:
+        return None, None
+    deadline = info["auction_ends_at"]
+    live = info["status"] == "live"
+    remaining = max(0, int((datetime.fromisoformat(deadline) - now_utc()).total_seconds() + .999)) if live and deadline else None
+    if revision != info["revision"] or (live and remaining == 0):
+        data = snapshot(code, token=token)
+        return ({"type": "state", "data": data}, data["room"]["status"]) if data else (None, None)
+    return {"type": "timer", "revision": revision, "remaining": remaining}, info["status"]
+
+
+async def cloud_room_socket(ws, code):
+    token = ws.query_params.get("token", "")
+    revision = None
+    last_remaining = None
+    try:
+        while True:
+            message, status = await asyncio.to_thread(cloud_room_update, code, token, revision)
+            if message is None:
+                await ws.close(code=1008)
+                return
+            if message["type"] == "state":
+                revision = message["data"]["room"]["revision"]
+                last_remaining = message["data"]["auction_remaining"]
+                await ws.send_json(message)
+            elif status == "live" and message["remaining"] != last_remaining:
+                last_remaining = message["remaining"]
+                await ws.send_json(message)
+            delay = 0.75 if status == "live" else 1.5
+            until = asyncio.get_running_loop().time() + delay
+            while (remaining := until - asyncio.get_running_loop().time()) > 0:
+                try:
+                    await asyncio.wait_for(ws.receive_text(), remaining)
+                except asyncio.TimeoutError:
+                    break
+    except WebSocketDisconnect:
+        pass
+
+
 @app.get("/api/rooms/{code}")
 def get_room_state(code: str, player_id: str = Depends(authenticate)):
     data = snapshot(code.upper())
@@ -578,6 +717,8 @@ def get_room_state(code: str, player_id: str = Depends(authenticate)):
 
 
 async def resume_live_auctions():
+    if DATABASE_URL:
+        return
     with db() as c:
         live = c.execute("SELECT r.code,i.id,r.auction_ends_at FROM rooms r JOIN items i ON i.room_code=r.code AND i.status='live' WHERE r.status='live'").fetchall()
         for row in live:
@@ -586,9 +727,10 @@ async def resume_live_auctions():
             start_clock(row["code"], row["id"])
 
 @app.post("/api/rooms/{code}/ready")
+@cloud_threaded
 async def ready(code: str, value: bool, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         if c.execute("SELECT status FROM rooms WHERE code=?", (code,)).fetchone()[0] != "lobby":
             raise HTTPException(409, "Wishlist locked.")
         c.execute("UPDATE players SET ready=?,readiness_request='' WHERE id=?", (int(value), player_id))
@@ -597,9 +739,10 @@ async def ready(code: str, value: bool, player_id: str = Depends(authenticate)):
 
 
 @app.post("/api/rooms/{code}/request-ready")
+@cloud_threaded
 async def request_ready(code: str, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT host_id,status FROM rooms WHERE code=?", (code,)).fetchone()
         if room["host_id"] != player_id:
             raise HTTPException(403, "Only the host can request readiness.")
@@ -610,9 +753,10 @@ async def request_ready(code: str, player_id: str = Depends(authenticate)):
     return {"ok": True}
 
 @app.post("/api/rooms/{code}/readiness-response")
+@cloud_threaded
 async def readiness_response(code: str, done: bool, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT host_id,status FROM rooms WHERE code=?", (code,)).fetchone()
         if room["status"] != "lobby" or room["host_id"] == player_id:
             raise HTTPException(409, "Readiness response unavailable.")
@@ -689,20 +833,22 @@ class ChatInput(BaseModel):
     message: str = Field(min_length = 1, max_length = 300)
 
 @app.post("/api/rooms/{code}/chat")
+@cloud_threaded
 async def chat_send(code: str, payload: ChatInput, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         member = c.execute("SELECT name,organization FROM players WHERE id=?", (player_id,)).fetchone()
         c.execute("INSERT INTO chat(room_code,name,message,created_at,organization) VALUES(?,?,?,?,?)", (code, member["name"], clean_name(payload.message), iso(now_utc()), member["organization"]))
     await broadcast(code)
     return {"ok":True}
 
 @app.post("/api/rooms/{code}/control/{action}")
+@cloud_threaded
 async def room_control(code: str, action: str, target: str = "", player_id: str = Depends(authenticate)):
     code = code.upper()
     next_id = None
     revoked = None
-    with db() as c:
+    with db(code, changed=True) as c:
         room = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if room["host_id"] != player_id:
             raise HTTPException(403, "Host only.")
@@ -839,9 +985,10 @@ def dashboard(authorization: str = Header(default = "")):
         return [json.loads(x[0]) for x in c.execute("SELECT summary FROM auction_archive WHERE account_id=? ORDER BY rowid DESC", (p[0],))]
 
 @app.post("/api/rooms/{code}/rematch")
+@cloud_threaded
 async def rematch(code: str, player_id: str = Depends(authenticate)):
     code = code.upper()
-    with db() as c:
+    with db(code, changed=True) as c:
         r = c.execute("SELECT * FROM rooms WHERE code=?", (code,)).fetchone()
         if r["host_id"] != player_id:
             raise HTTPException(403, "Host only")
