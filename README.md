@@ -17,11 +17,14 @@
 ![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
 ![Neon](https://img.shields.io/badge/Neon-00E599?style=flat-square)
 ![Docker](https://img.shields.io/badge/Docker-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-23%20Passed-brightgreen?style=flat-square)
+![PWA](https://img.shields.io/badge/PWA-Supported-5A0FC8?style=flat-square)
 
-A lightweight, real-time multiplayer virtual auction platform built for friends, strategy and friendly competition.
+A lightweight, real-time multiplayer virtual auction platform built for
+friends, strategy and friendly competition.
 
 [![Play BidMate](https://img.shields.io/badge/PLAY_BIDMATE-7658EE?style=for-the-badge&logo=googlechrome&logoColor=white)](https://bidmate-beta.vercel.app)
-[![GitHub Release](https://img.shields.io/badge/RELEASE-v1.0.0-24292E?style=for-the-badge&logo=github)](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.0.0)
+[![GitHub Release](https://img.shields.io/badge/RELEASE-v1.1.0-24292E?style=for-the-badge&logo=github)](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.1.0)
 
 **No real money. Just strategy, competition and fun.**
 
@@ -43,6 +46,16 @@ The application is designed to remain lightweight, responsive and
 accessible across desktop and mobile devices without requiring
 heavy frontend frameworks.
 
+### Inspiration
+
+The idea for BidMate began after discovering a virtual auction game
+through an Instagram reel and playing it with friends. Inspired further
+by the excitement and bidding strategies of the IPL 2026 mini auction,
+I decided to build my own multiplayer auction platform.
+
+What started as a fun idea evolved into a full-stack application with
+real-time gameplay, cloud storage and public deployment.
+
 ---
 
 ## Live Application
@@ -50,22 +63,49 @@ heavy frontend frameworks.
 | Resource | Link |
 | --- | --- |
 | Play BidMate | [Launch Application](https://bidmate-beta.vercel.app) |
-| GitHub Repository | [View Source Code](https://github.com/mohd-shameem-s/BidMate) |
-| Official Release | [BidMate v1.0.0](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.0.0) |
+| Source Code | [GitHub Repository](https://github.com/mohd-shameem-s/BidMate) |
+| Latest Release | [BidMate v1.1.0](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.1.0) |
 | Application Health | [Health Endpoint](https://bidmate-beta.vercel.app/healthz) |
+| Release History | [All Releases](https://github.com/mohd-shameem-s/BidMate/releases) |
 
-BidMate is hosted on Vercel with Neon PostgreSQL as its cloud database.
+BidMate is hosted on Vercel with Neon PostgreSQL for persistent
+cloud storage.
+
+---
+
+## What's New in v1.1.0
+
+The Navigation & Experience Update improves usability and responsive
+navigation while preserving the existing gameplay features.
+
+- Animated hamburger menu for desktop and mobile.
+- Unified audio, account, history and installation settings.
+- Matching light and dark violet themes.
+- Persistent appearance and sound preferences.
+- Cleaner authentication and home screens.
+- Sound enabled by default for new users.
+- Improved browser and mobile Back navigation.
+- Return to Home functionality after auction completion.
+- Homepage navigation through the BidMate logo.
+- Confirmation before leaving active auctions or signing out.
+- Improved keyboard accessibility and reduced-motion support.
+- Improved PWA asset refresh behaviour.
+- Copyright footer for 2027.
+- Additional automated navigation tests.
+
+No additional application runtime dependencies were introduced.
 
 ---
 
 ## Application Screenshots
 
-These screenshots show the original v1.0.0 release; v1.1.0 adds the navigation drawer and light appearance.
+The following screenshots represent the original v1.0.0 interface.
+Version 1.1.0 retains the violet identity while introducing improved
+navigation and light appearance.
 
 ### Authentication
 
-Guest access, account registration, login and eight illustrated avatars,
-presented through a compact violet-themed interface.
+Guest access, account registration, login and eight illustrated avatars.
 
 <div align="center">
     <img src="docs/screenshots/01-authentication.png"
@@ -75,8 +115,7 @@ presented through a compact violet-themed interface.
 
 ### Home Screen
 
-Create private rooms, join friends and explore the interactive gameplay
-guide.
+Create private rooms, join friends and explore the gameplay guide.
 
 <div align="center">
     <img src="docs/screenshots/02-home.png"
@@ -86,8 +125,8 @@ guide.
 
 ### Live Auction Arena
 
-A compact multiplayer auction interface featuring bidding controls,
-player information, virtual wallets and live countdowns.
+Real-time bidding controls, player information, virtual wallets
+and live countdowns.
 
 <div align="center">
     <img src="docs/screenshots/03-live-auction.png"
@@ -108,22 +147,21 @@ player information, virtual wallets and live countdowns.
 | Auction Settings | Configurable budgets, currencies, timers and increments |
 | Fair Bidding | Server-side validation and wallet protection |
 | Shared Wishlist | Item management with duplicate prevention |
-| Player Readiness | Readiness confirmation for all players, including the host |
-| Player Presence | Connection, disconnection and room participation status |
-| Host Controls | Member management, readiness requests, pause and resume |
-| End Auction | Host-controlled early auction termination |
+| Player Readiness | Readiness confirmation for all players |
+| Player Presence | Online, reconnecting, offline and left status |
+| Host Controls | Member management, host transfer, pause, resume and end auction |
 | Authentication | Guest access, registration, login and optional Google Sign-In |
-| Personalization | Eight illustrated avatars, team names, logos and colours |
-| Audio | Five customizable sound themes and individual sound previews |
-| Haptics | Mobile vibration on supported devices |
+| Personalization | Illustrated avatars, team names, logos and colours |
+| Audio and Haptics | Five sound themes, sound previews and vibration |
 | Live Chat | Communication between room members |
 | Results | Purchase comparison, spending statistics and CSV export |
-| Auction History | Persistent records of previous auctions |
+| Auction History | Persistent records of completed auctions |
 | Rematch | Player confirmation before starting another auction |
-| Responsive UI | Desktop and mobile layouts |
-| Animated Background | Violet gradients, subtle grids and moving particles |
-| PWA | Installable web application with a custom BidMate icon |
-| Cloud Storage | Persistent PostgreSQL database with SQLite support |
+| Navigation | Animated side menu and improved Back/Home navigation |
+| Appearance | Light and dark themes with animated violet backgrounds |
+| Responsive UI | Desktop and mobile compatibility |
+| PWA | Installable web application with custom BidMate icons |
+| Cloud Storage | Neon PostgreSQL with local SQLite support |
 
 ---
 
@@ -132,94 +170,64 @@ player information, virtual wallets and live countdowns.
 | Mode | Default Timer | Experience |
 | --- | --- | --- |
 | Classic | 15 seconds | Traditional auction experience |
-| Rapid | 8 seconds | Fast-paced bidding and quick decisions |
-| IPL-style | 30 seconds | Cricket-inspired auction experience |
-| Custom | 5–60 seconds | Configurable auction settings |
+| Rapid | 8 seconds | Fast-paced bidding |
+| IPL-style | 30 seconds | Cricket-inspired auctions |
+| Custom | 5–60 seconds | Personalized auction settings |
 
 All modes use virtual wallets. IPL-style auctions provide a
 cricket-inspired experience without mandatory squad quota enforcement.
 
-The effective auction timer and bid increment depend on the room
-configuration.
+Timers and bid increments depend on the selected room configuration.
 
 ---
 
 ## How to Play
 
-### 1. Enter BidMate
+1. Continue as a guest, sign in or register.
+2. Create a private room or join using an invitation code or link.
+3. Select an auction mode and configure the virtual budget.
+4. Add items to the shared wishlist.
+5. Confirm readiness and wait for the host to start.
+6. Place bids, manage your wallet and compete for items.
+7. Review auction results, spending and remaining balances.
+8. Request a rematch or return to the homepage.
 
-- Continue as a guest.
-- Sign in to an existing account.
-- Register a new account.
-- Choose an illustrated avatar and optional team name.
+### Auction Rules
 
-### 2. Create or Join a Room
-
-- Select an auction mode.
-- Configure the starting budget and bidding settings.
-- Create a private room.
-- Share the invitation code or invitation link with friends.
-
-Invited players can authenticate and enter the corresponding room
-without manually entering the invitation code.
-
-### 3. Build the Wishlist
-
-Add items with the following information:
-
-- Item name
-- Minimum bid
-- Category
-- Optional description
-- Optional image URL
-
-### 4. Confirm Readiness
-
-Every participating player, including the host, must confirm readiness.
-
-The host can monitor player readiness before starting the auction.
-
-### 5. Start Bidding
-
-- Place bids using virtual currency.
-- Monitor the countdown.
-- Manage available wallet balances.
-- Pass on unwanted items.
-- Compete with other players.
-
-### 6. Review Results
-
-At the end of the auction, players can review:
-
-- Items won
-- Winning bid amounts
-- Total spending
-- Remaining balance
-- Player comparison
-- Auction history
-
-### 7. Play Again
-
-Request a rematch and confirm which players are participating in the
-next auction.
-
----
-
-## Auction Rules
-
-- A room requires at least two players.
-- At least one wishlist item is required to start.
+- A room requires 2–8 players and at least one wishlist item.
 - All participating players, including the host, must be ready.
 - Players cannot bid beyond their available virtual balance.
 - Bids must satisfy the configured minimum bid and increment.
-- The current highest bidder cannot pass or bid against themselves.
+- The highest bidder cannot pass or bid against themselves.
 - Passing applies to the current item and round.
 - Unsold items receive a second auction opportunity.
-- Wallet balances carry over between auction rounds.
+- Wallet balances carry over between rounds.
 - Only authorized hosts can perform host-specific actions.
-- The host can end an active auction and move to the results screen.
 
-Bidding and auction state are validated by the backend.
+Auction state and bidding rules are validated by the backend.
+
+---
+
+## Navigation and Appearance
+
+BidMate provides a responsive animated hamburger menu containing:
+
+- Light and dark theme switch.
+- Sound On/Off.
+- Audio settings.
+- Team style.
+- Auction history.
+- Edit team.
+- Install app.
+- Sign out.
+
+Preferences are retained locally in the browser.
+
+Completed auctions provide a Return to Home option. Clicking the
+BidMate logo or using Back navigation also allows players to return
+home from completed results without losing their auction history.
+
+Leaving an active auction or signing out requires confirmation.
 
 ---
 
@@ -235,47 +243,14 @@ BidMate includes five original sound themes:
 | Arcade Rush | Energetic arcade-style feedback |
 | Zen Flow | Soft and minimal audio feedback |
 
-Audio settings include:
+Audio settings include volume control, individual notification
+categories, sound previews, countdown effects, victory celebrations,
+chat notifications and mobile vibration.
 
-- Master volume control
-- Global sound toggle
-- Individual sound categories
-- Sound previews
-- Auction notifications
-- Countdown effects
-- Victory celebrations
-- Wishlist notifications
-- Chat sounds
-- Connection alerts
-- Button feedback
-- Mobile vibration
-
-Sound effects are generated using the Web Audio API, keeping the
-application lightweight without requiring large audio downloads.
+Sound effects are generated using the Web Audio API without
+requiring large audio downloads.
 
 Playback and vibration depend on browser and device support.
-
----
-
-## User Interface
-
-BidMate defaults to dark violet and includes a matching light appearance, with:
-
-- Animated gradient backgrounds
-- Lightweight moving particles
-- Subtle grid patterns
-- Smooth micro-interactions
-- Illustrated avatars
-- Responsive authentication screens
-- Compact live auction layouts
-- Interactive welcome notifications
-- Reduced-motion accessibility support
-- Responsive animated side menu with audio, history, account and install controls
-- Saved light/dark appearance and sound preferences
-- Return to Home from results, brand navigation, and browser/PWA Back handling
-
-The frontend is built with native HTML, CSS and JavaScript without
-requiring a large JavaScript UI framework.
 
 ---
 
@@ -292,13 +267,18 @@ requiring a large JavaScript UI framework.
 | Communication | REST API, WebSockets and cloud synchronization |
 | Authentication | Bearer Tokens, optional Google OAuth |
 | Audio | Web Audio API |
+| Navigation | Browser History API |
+| Preferences | Browser Local Storage |
 | Mobile Experience | Progressive Web App |
 | Testing | pytest, HTTPX, Node.js |
+| Browser Testing | Playwright, Chromium |
 | Containerization | Docker, Docker Compose |
 | Reverse Proxy | Caddy |
 | Cloud Hosting | Vercel |
 | Version Control | Git, GitHub |
-| CI/CD | GitHub Actions, Vercel deployments |
+| CI/CD | GitHub Actions, Vercel |
+
+Playwright and Chromium are optional development testing tools.
 
 ---
 
@@ -308,6 +288,7 @@ requiring a large JavaScript UI framework.
 flowchart TD
     A["Desktop Browser"] --> C["BidMate Frontend"]
     B["Mobile Browser / PWA"] --> C
+    C --> M["Local UI Preferences"]
     C <-->|HTTPS / API / Live Updates| D["FastAPI Backend"]
     D --> E["Authentication"]
     D --> F["Auction Engine"]
@@ -323,22 +304,19 @@ flowchart TD
 
 ## Performance Optimization
 
-BidMate includes several optimizations intended to maintain
-responsive gameplay:
+BidMate is designed to remain lightweight through:
 
-- Lightweight frontend architecture
-- Optimized database connections and queries
-- PostgreSQL connection pooling
-- Region-aware cloud deployment
-- Improved auction state synchronization
-- Efficient countdown updates
-- Concurrent bidding protection
-- Reduced unnecessary frontend updates
-- CSS-based animations
-- Lightweight PNG image assets
-- Browser-based sound generation
+- Native HTML, CSS and JavaScript without heavy frontend frameworks.
+- Optimized database connections, queries and connection pooling.
+- Efficient auction synchronization and countdown updates.
+- Concurrent bidding protection.
+- Reduced unnecessary frontend updates.
+- CSS-based animations and lightweight image assets.
+- Browser-generated sound effects.
+- Locally stored appearance and audio preferences.
+- Region-aware cloud deployment and asset cache revalidation.
 
-Cloud response times can vary depending on network latency,
+Actual cloud response times depend on network latency,
 database activity and hosting conditions.
 
 ---
@@ -350,7 +328,7 @@ database activity and hosting conditions.
 - Python 3.10 or later
 - Git
 - Modern web browser
-- Node.js for JavaScript and build checks
+- Node.js for build and JavaScript testing
 - Docker (optional)
 
 ### 1. Clone the Repository
@@ -366,13 +344,13 @@ cd BidMate
 python -m venv .venv
 ```
 
-Activate on Windows:
+Windows:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-Activate on Linux or macOS:
+Linux or macOS:
 
 ```bash
 source .venv/bin/activate
@@ -392,12 +370,9 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000
 
 ### 5. Open the Application
 
-Visit:
+Visit [http://localhost:8000](http://localhost:8000).
 
-[http://localhost:8000](http://localhost:8000)
-
-When a PostgreSQL connection is not configured, BidMate supports
-local SQLite storage.
+When PostgreSQL is not configured, BidMate supports local SQLite storage.
 
 ### Quick Start
 
@@ -416,84 +391,116 @@ chmod +x run_lan.sh
 
 ---
 
-## Database Configuration
+## Play with Friends
 
-### SQLite
+### Online
 
-SQLite is available for local development and testing without
-requiring a separate database server.
+Open [BidMate](https://bidmate-beta.vercel.app), create an auction
+room and share the invitation link with your friends.
 
-### Neon PostgreSQL
+No local server configuration is required when using the
+public application.
 
-The production application uses Neon PostgreSQL for persistent
-cloud storage.
+### Local Network
 
-Configure the following environment variable with your own
-PostgreSQL connection string:
+Connect all players to the same trusted Wi-Fi network and start:
 
-```env
-DATABASE_URL=your_postgresql_connection_string
+```bash
+python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Use a local environment file or the hosting provider's secure
-environment variable settings.
+Share the host computer's local IP address.
 
-Never commit actual database credentials or session secrets to
-GitHub.
+Example:
 
-For more information, refer to the
-[Neon Setup Guide](NEON_SETUP.md).
+```text
+http://192.168.1.100:8000
+```
+
+Allow port 8000 through the local firewall if required.
+
+Use separate devices or browser profiles for multiplayer testing.
+Do not expose the local development server directly to the internet.
 
 ---
 
-## Cloud Deployment
+## Install BidMate as an App
 
-### Production Environment
+BidMate supports installation as a Progressive Web App on
+compatible devices and browsers.
 
-| Component | Service |
+| Platform | Installation |
+| --- | --- |
+| Android | Open in Chrome and select Install App or Add to Home Screen |
+| Desktop | Use the browser or BidMate installation option |
+| iOS | Open in Safari, select Share and Add to Home Screen |
+
+Installation availability depends on browser and operating system
+support.
+
+Live multiplayer gameplay requires an active server connection.
+
+---
+
+## Database and Cloud Deployment
+
+BidMate supports SQLite for local development and Neon PostgreSQL
+for production storage.
+
+| Component | Configuration |
 | --- | --- |
 | Application Hosting | Vercel |
-| Cloud Database | Neon PostgreSQL |
+| Production Database | Neon PostgreSQL |
+| Local Database | SQLite |
 | Source Repository | GitHub |
 | Deployment Branch | main |
 | Backend and Database Region | Singapore configuration |
 | Public Access | HTTPS |
-
-The production deployment is connected to the GitHub repository.
-Updates merged into the production branch trigger the configured
-Vercel deployment workflow.
+| Production Version | 1.1.0 |
 
 ### Environment Variables
 
 | Variable | Purpose |
 | --- | --- |
-| DATABASE_URL | PostgreSQL database connection |
-| BIDMATE_PUBLIC | Enable public deployment configuration |
+| DATABASE_URL | PostgreSQL connection |
+| BIDMATE_PUBLIC | Public deployment configuration |
 | GOOGLE_CLIENT_ID | Optional Google authentication |
+| BIDMATE_DB | Optional local SQLite database path |
+| BIDMATE_TESTING | Isolated testing configuration |
 
-Example public deployment configuration:
+Example production configuration:
 
 ```env
 DATABASE_URL=your_postgresql_connection_string
 BIDMATE_PUBLIC=1
 ```
 
-Always configure production credentials privately through the
-hosting dashboard.
+Never commit actual database credentials or environment secrets.
 
-For additional instructions, refer to:
+### Production Health Check
 
-- [Deployment Guide](DEPLOYMENT.md)
-- [Neon Setup Guide](NEON_SETUP.md)
-- [Performance Guide](PERFORMANCE.md)
-- [Release Checklist](RELEASE_CHECKLIST.md)
+[https://bidmate-beta.vercel.app/healthz](https://bidmate-beta.vercel.app/healthz)
+
+Expected response:
+
+```json
+{
+    "status": "ok",
+    "version": "1.1.0"
+}
+```
+
+### Google Sign-In
+
+Google authentication is optional. Configure a Web OAuth Client ID,
+authorized JavaScript origins and the `GOOGLE_CLIENT_ID` environment
+variable for your deployment.
+
+Availability depends on external OAuth configuration.
 
 ---
 
 ## Docker Deployment
-
-BidMate also includes Docker and Caddy configuration for
-self-hosted environments.
 
 Build the Docker image:
 
@@ -507,103 +514,14 @@ Run the container:
 docker run --rm -p 127.0.0.1:8000:8000 -v bidmate-data:/data bidmate
 ```
 
-Open:
-
-[http://localhost:8000](http://localhost:8000)
-
-For a configured Docker Compose environment:
+Alternatively, for a configured Docker Compose environment:
 
 ```bash
 docker compose up -d --build
 ```
 
-Refer to the deployment documentation before exposing a
-self-hosted instance to the public internet.
-
----
-
-## Play with Friends
-
-### Online
-
-1. Open [BidMate](https://bidmate-beta.vercel.app).
-2. Create an auction room.
-3. Copy the invitation link.
-4. Share the link with your friends.
-5. Wait for all players to confirm readiness.
-6. Start the auction.
-
-### Local Network
-
-1. Connect all players to the same trusted Wi-Fi network.
-2. Start the server using:
-
-```bash
-python -m uvicorn main:app --host 0.0.0.0 --port 8000
-```
-
-3. Find the host computer's local IP address.
-4. Allow port 8000 through the local firewall if required.
-5. Share the local application address.
-
-Example:
-
-```text
-http://192.168.1.100:8000
-```
-
-Do not expose the local development server directly to the
-public internet.
-
----
-
-## Install BidMate as an App
-
-BidMate supports installation as a Progressive Web App on
-compatible browsers and devices.
-
-### Android
-
-1. Open BidMate in Chrome.
-2. Open the browser menu.
-3. Select Install app or Add to Home screen.
-4. Launch BidMate using the application icon.
-
-### Desktop
-
-Open BidMate in a compatible browser and select the installation
-option when available.
-
-### iOS
-
-Open BidMate in Safari, use the Share menu and select
-Add to Home Screen when available.
-
-Live multiplayer gameplay requires an active server connection.
-
----
-
-## Google Sign-In
-
-Google authentication is an optional integration.
-
-To configure Google Sign-In for your own deployment:
-
-1. Create a project in Google Cloud Console.
-2. Configure the OAuth consent screen.
-3. Create a Web application OAuth Client ID.
-4. Configure authorized JavaScript origins.
-5. Set the GOOGLE_CLIENT_ID environment variable.
-6. Restart or redeploy the application.
-
-Example development origins:
-
-```text
-http://localhost:8000
-https://your-domain.com
-```
-
-Google Sign-In availability depends on external OAuth configuration.
+Refer to the [Deployment Guide](DEPLOYMENT.md) before exposing
+a self-hosted instance publicly.
 
 ---
 
@@ -615,19 +533,14 @@ Install development dependencies:
 python -m pip install -r requirements-dev.txt
 ```
 
-### Backend Tests
+### Backend and Build Validation
 
 ```bash
 python -m pytest -q
-```
-
-### Build Validation
-
-```bash
 npm run build
 ```
 
-### JavaScript Audio Tests
+### Audio and Navigation Tests
 
 ```bash
 node tests/audio.test.cjs
@@ -635,26 +548,10 @@ node tests/audio_preview.test.cjs
 node tests/navigation.test.cjs
 ```
 
-### Python Syntax Validation
+### Integration Tests
 
-```bash
-python -m py_compile main.py security.py cloud_db.py
-```
-
-### JavaScript Syntax Validation
-
-```bash
-node --check static/app.js
-node --check static/audio.js
-node --check static/v5.js
-node --check static/password.js
-node --check static/sw.js
-node --check static/navigation.js
-```
-
-### Local Integration Testing
-
-Start the application before executing the following commands:
+Start a local application server connected to an isolated
+test database before running:
 
 ```bash
 python scripts/smoke_cloud.py http://127.0.0.1:8000
@@ -662,30 +559,39 @@ python scripts/smoke_concurrency.py http://127.0.0.1:8000
 python scripts/smoke_presence.py http://127.0.0.1:8000
 ```
 
-For production testing, replace the local URL with the authorized
-deployment URL.
+### Optional Browser Testing
 
-Smoke tests create synthetic room and player data.
+```bash
+python -m pip install playwright
+python -m playwright install chromium
+python scripts/smoke_navigation.py http://127.0.0.1:8000
+```
+
+Integration and browser tests create synthetic room and player data.
+Use an isolated database instead of production data.
 
 ### Validation Status
 
 | Validation | Result |
 | --- | --- |
-| Backend unit and integration tests | Passed during development |
-| Python syntax validation | Passed |
-| JavaScript syntax validation | Passed |
-| Audio event routing | Passed during development |
-| Cloud database integration | Passed |
-| Concurrent bidding | Passed against the local server with cloud storage |
-| Desktop gameplay | Manually tested |
-| Mobile gameplay | Manually tested |
+| Backend automated tests | 23 passed |
+| Application build | Passed |
+| Python and JavaScript syntax | Passed |
+| Audio routing and previews | Passed |
+| Navigation regression tests | Passed |
+| Multiplayer integration | Passed |
+| Eight-player concurrency tests | Passed |
+| Player departure and rematch tests | Passed |
+| Desktop Chromium testing | Passed |
+| Mobile Chromium viewport testing | Passed |
+| Manual device and incognito testing | Completed |
+| Neon integration | Previously validated |
 | Production deployment | Successful |
-| Production health endpoint | Verified |
+| Production health endpoint | Verified as v1.1.0 |
 
-The v1.1.0 source update adds automated navigation tests. See [Navigation Update](NAVIGATION_UPDATE.md) for its scope, verification and deployment instructions. The live URL and published release link refer to the existing production release until v1.1.0 is deployed.
-
-Comprehensive production load testing and independent security
-auditing remain future improvements.
+The v1.1.0 automated integration tests were performed against an
+isolated local database. Comprehensive production load testing
+and independent security auditing remain future improvements.
 
 ---
 
@@ -694,16 +600,15 @@ auditing remain future improvements.
 ```text
 BidMate/
 ├── .github/
+│   └── workflows/
 ├── docs/
 │   └── screenshots/
-│       ├── 01-authentication.png
-│       ├── 02-home.png
-│       └── 03-live-auction.png
 ├── scripts/
 │   ├── build.py
 │   ├── smoke_cloud.py
 │   ├── smoke_concurrency.py
 │   ├── smoke_presence.py
+│   ├── smoke_navigation.py
 │   └── update_icons.py
 ├── static/
 │   ├── avatars/
@@ -711,9 +616,11 @@ BidMate/
 │   ├── style.css
 │   ├── ui.css
 │   ├── arena.css
+│   ├── navigation.css
 │   ├── app.js
 │   ├── audio.js
 │   ├── v5.js
+│   ├── navigation.js
 │   ├── password.js
 │   ├── manifest.json
 │   ├── sw.js
@@ -731,12 +638,38 @@ BidMate/
 ├── Dockerfile
 ├── compose.yaml
 ├── Caddyfile
+├── .env.example
+├── .gitignore
 ├── DEPLOYMENT.md
 ├── NEON_SETUP.md
 ├── PERFORMANCE.md
 ├── RELEASE_CHECKLIST.md
+├── NAVIGATION_UPDATE.md
 └── README.md
 ```
+
+The structure represents the main project files and directories.
+
+---
+
+## Continuous Integration and Deployment
+
+BidMate uses GitHub Actions for automated validation and Vercel
+for production deployment.
+
+```mermaid
+flowchart LR
+    A["Development"] --> B["Feature Branch"]
+    B --> C["Pull Request"]
+    C --> D["Automated Checks"]
+    D --> E["Merge into Main"]
+    E --> F["Vercel Deployment"]
+    F --> G["Production Verification"]
+    G --> H["GitHub Release"]
+```
+
+Updates merged into the production branch trigger the configured
+Vercel deployment workflow.
 
 ---
 
@@ -744,22 +677,18 @@ BidMate/
 
 BidMate includes application-level security measures such as:
 
-- Password hashing
-- Private session tokens
-- Optional password-protected rooms
-- Server-side input validation
-- Host permission checks
-- Wallet and bidding validation
-- WebSocket authentication
-- Origin validation
-- Basic rate limiting
-- Security response headers
-- Secure environment variable configuration
+- Password hashing and private session tokens.
+- Password-protected rooms.
+- Server-side input and bidding validation.
+- Host permission and wallet protection.
+- WebSocket authentication and origin validation.
+- Basic rate limiting and security response headers.
+- Secure environment variable configuration.
 
 The production website uses HTTPS.
 
-Database credentials, environment files and local development
-secrets must not be included in public repositories.
+Database credentials, environment files and development secrets
+must not be included in public repositories.
 
 ---
 
@@ -767,54 +696,67 @@ secrets must not be included in public repositories.
 
 - An active internet or local network connection is required.
 - Cloud database wake-up and network latency may affect responsiveness.
-- Free hosting services are subject to usage and resource limits.
-- Audio and vibration behavior may vary across browsers.
+- Hosting services are subject to usage and resource limits.
+- Audio, vibration and PWA behaviour vary across browsers.
 - Google Sign-In requires external configuration.
 - Automatic host replacement and cross-device recovery can be improved.
-- Large-scale concurrent multiplayer testing remains a future goal.
+- Large-scale production load testing remains a future goal.
 
 ---
 
 ## Future Roadmap
 
-- [ ] Spectator mode
-- [ ] Automatic bidding
-- [ ] Mystery auctions
-- [ ] Shared-wallet auctions
+- [ ] Spectator mode and automatic bidding
+- [ ] Mystery and shared-wallet auctions
 - [ ] Advanced IPL squad rules
-- [ ] Player achievements and badges
-- [ ] Global leaderboards
-- [ ] Private wishlists
-- [ ] Reusable auction templates
-- [ ] PDF and Excel reports
-- [ ] Account recovery
-- [ ] Automatic host replacement
-- [ ] Improved cross-device session recovery
-- [ ] Distributed architecture
-- [ ] Advanced scalability and load testing
+- [ ] Player achievements and global leaderboards
+- [ ] Private wishlists and reusable auction templates
+- [ ] PDF and Excel report exports
+- [ ] Account recovery and cross-device session recovery
+- [ ] Improved automatic host replacement
+- [ ] Distributed architecture and scalability
+- [ ] Comprehensive security and production load testing
+
+Future updates will prioritize user feedback, stability,
+accessibility and performance.
+
+---
+
+## Documentation
+
+| Document | Description |
+| --- | --- |
+| [Deployment Guide](DEPLOYMENT.md) | Hosting and deployment instructions |
+| [Neon Setup Guide](NEON_SETUP.md) | Cloud database configuration |
+| [Performance Guide](PERFORMANCE.md) | Performance and optimization practices |
+| [Release Checklist](RELEASE_CHECKLIST.md) | Release validation requirements |
+| [Navigation Update](NAVIGATION_UPDATE.md) | v1.1.0 improvements and verification |
 
 ---
 
 ## Releases
 
-| Version | Release |
-| --- | --- |
-| v1.1.0 | Navigation, appearance and mobile Back improvements (source update) |
-| v1.0.0 | First Official Public Release |
+| Version | Description | Status |
+| --- | --- | --- |
+| [v1.1.0](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.1.0) | Navigation & Experience Update | Latest |
+| [v1.0.0](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.0.0) | First Official Public Release | Previous |
 
-The first official release includes multiplayer gameplay,
-the violet arena interface, modern sound themes, cloud database
-integration and public hosting.
+### v1.1.0 — Navigation & Experience Update
 
-View all releases:
+Animated navigation menu, light and dark themes, improved mobile
+Back navigation, Return to Home functionality, saved preferences,
+accessibility improvements and additional automated testing.
 
-[GitHub Releases](https://github.com/mohd-shameem-s/BidMate/releases)
+### v1.0.0 — First Official Public Release
 
-Future versions will follow semantic versioning:
+Multiplayer gameplay, customizable auction modes, wishlists,
+authentication, violet arena interface, modern sound themes,
+PWA support, cloud database integration and public hosting.
 
-- Patch releases for bug fixes and compatible corrections.
-- Minor releases for backward-compatible features.
-- Major releases for incompatible changes.
+[View Full Changelog](https://github.com/mohd-shameem-s/BidMate/compare/v1.0.0...v1.1.0)
+
+BidMate follows Semantic Versioning for major changes,
+backward-compatible features and bug fixes.
 
 ---
 
@@ -823,17 +765,14 @@ Future versions will follow semantic versioning:
 Suggestions, enhancements, feature requests and bug reports
 are welcome.
 
-To contribute:
-
 1. Fork the repository.
 2. Create a feature branch.
 3. Implement and test your changes.
-4. Commit your changes.
+4. Commit and push your changes.
 5. Submit a pull request.
 
-For bugs and feature requests, visit:
-
-[GitHub Issues](https://github.com/mohd-shameem-s/BidMate/issues)
+For bugs and suggestions, visit
+[GitHub Issues](https://github.com/mohd-shameem-s/BidMate/issues).
 
 ---
 
@@ -843,15 +782,21 @@ BidMate is intended exclusively for entertainment, friendly
 competition and educational purposes.
 
 All currencies, wallets, bids, items and transactions are virtual.
-
 No real-money payments, gambling or financial transactions
 are supported.
+
+BidMate is an independent project and is not affiliated with
+or endorsed by the Indian Premier League.
 
 ---
 
 ## Developer
 
 **Mohammed Shameem S**
+
+An independently developed personal full-stack project exploring
+web development, real-time communication, database integration,
+automated testing and cloud deployment.
 
 [![GitHub](https://img.shields.io/badge/GitHub-mohd--shameem--s-181717?style=for-the-badge&logo=github)](https://github.com/mohd-shameem-s)
 
@@ -869,10 +814,12 @@ Create • Connect • Bid • Win
 
 [Play Now](https://bidmate-beta.vercel.app) •
 [Source Code](https://github.com/mohd-shameem-s/BidMate) •
-[Official Release](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.0.0)
+[Latest Release](https://github.com/mohd-shameem-s/BidMate/releases/tag/v1.1.0)
 
 If you enjoy BidMate, consider giving the repository a star.
 
 **Version 1.1.0 | Navigation & Experience Update**
+
+© 2027 BidMate. All rights reserved.
 
 </div>
