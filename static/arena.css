@@ -1,4 +1,4 @@
-/* BidMate ambient background and viewport-sized live arena. No canvas or dependencies. */
+/* Last Raise ambient background and viewport-sized live arena. No canvas or dependencies. */
 body { isolation: isolate; }
 /* A violet aurora, faint grid and moving bands of fine particles. */
 .ambient-sky {

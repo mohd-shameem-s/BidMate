@@ -1,7 +1,7 @@
 {
     "id": "/",
-    "name": "BidMate",
-    "short_name": "BidMate",
+    "name": "Last Raise",
+    "short_name": "Last Raise",
     "start_url": "/",
     "scope": "/",
     "display": "standalone",

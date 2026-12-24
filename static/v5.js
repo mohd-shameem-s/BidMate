@@ -107,7 +107,8 @@ async function rematchAction(path, params = "") {
     rematchBusy = true;
     renderRematch();
     try {
-        await api(`/api/rooms/${roomCode}/rematch${path}?generation=${state.room.generation}${params}`, {method:"POST"});
+        const result = await api(`/api/rooms/${roomCode}/rematch${path}?generation=${state.room.generation}${params}`, {method:"POST"});
+        if (result.state) acceptRoomState(result.state);
     } catch (e) { toast(e.message); }
     finally {
         rematchBusy = false;
@@ -127,19 +128,20 @@ function renderRematch() {
     const host = r.host_id === playerId;
     const open = !!r.rematch_open;
     const scope = `${roomCode}:${r.generation}`;
-    if (!host && open && me.rematch_response === "pending" && rematchNoticeScope !== scope) {
-        rematchNoticeScope = scope;
-        toast("Rematch invitation! Accept or decline above the results.");
-    }
+    const requestedBy = state.players.find(p => p.id === r.rematch_requester);
+    $("rematchNoticeText").textContent = (requestedBy?.name || "A player") + " invited you to another auction.";
+    const pending = open && me.rematch_response === "pending";
+    showRequestDialog("rematchNotice", pending);
+    $("popupAccept").disabled = $("popupDecline").disabled = rematchBusy || !connected;
     const confirmed = state.players.filter(p => p.presence === "online" && p.rematch_response === "accepted");
     $('rematchHint').textContent = !open
-        ? host ? "Invite everyone to play again. Only online players who accept will continue." : "Waiting for the host to invite players."
+        ? "Anyone can invite the room to play again. The host starts with confirmed online players."
         : `${confirmed.length} confirmed online · At least two including the host are required.`;
     $('rematchMembers').innerHTML = state.players.map(p => {
         const label = p.presence === "left" ? "Left" : p.rematch_response === "accepted" ? "Accepted" : p.rematch_response === "declined" ? "Declined" : open ? "Waiting" : "Not invited";
         return `<div class="rematch-member"><span>${esc(p.name)}${p.id === r.host_id ? " · Host" : ""}</span><span>${presenceBadge(p)} <b>${label}</b></span></div>`;
     }).join("");
-    const controls = {rematchRequest:host && !open, rematchAccept:!host && open && me.rematch_response !== "accepted", rematchDecline:!host && open && me.rematch_response !== "declined", rematchBtn:host && open};
+    const controls = {rematchRequest:!open, rematchAccept:open && me.rematch_response !== "accepted", rematchDecline:open && me.rematch_response !== "declined", rematchBtn:host && open};
     for (const [id, visible] of Object.entries(controls)) {
         $(id).classList.toggle("hidden", !visible);
         $(id).disabled = rematchBusy || !connected || (id === "rematchBtn" && (confirmed.length < 2 || !confirmed.some(p => p.id === playerId)));
@@ -364,10 +366,8 @@ function renderReadiness() {
         readinessBusy ||
         waiting.every(p => p.readiness_request === 'requested');
 
-    $('readinessNotice').classList.toggle(
-        'hidden',
-        !lobby || host || me?.readiness_request !== 'requested'
-    );
+    showRequestDialog("readinessNotice", lobby && !host && me?.readiness_request === "requested");
+    if (r.status !== "finished") showRequestDialog("rematchNotice", false);
 
     $('needTime').disabled =
         $('finishNow').disabled = readinessBusy;

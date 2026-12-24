@@ -1,4 +1,4 @@
-# BidMate release checklist
+# Last Raise release checklist
 
 ## Local verification
 
@@ -15,7 +15,7 @@ Before merging, manually verify dark/light themes at 320px, 375px, 768px and des
 
 ## GitHub
 
-Commit the supplied files on your UI enhancement branch, push it, and open a pull request to main. Review the diff and wait for the BidMate checks workflow to pass before merging.
+Commit the supplied files on your UI enhancement branch, push it, and open a pull request to main. Review the diff and wait for the Last Raise checks workflow to pass before merging.
 
 ## Free online demonstration (optional)
 
@@ -28,7 +28,7 @@ Render can run the existing Docker image with WebSockets. Select New > Web Servi
 
 Keep one instance and one worker. Use throwaway guest profiles and non-sensitive sample items. Do not use real money. Render Free has an ephemeral filesystem: accounts, room history and games can disappear after idle shutdown, restart or redeployment. Cold starts can delay access. This is a demonstration, not durable production hosting. If you need persistent history, use the persistent-volume Docker Compose deployment described in DEPLOYMENT.md on an appropriate host.
 
-GitHub Pages only serves static content. Vercel's function lifecycle and state model are not a drop-in fit for BidMate's process-local timers and SQLite storage.
+GitHub Pages only serves static content. Vercel's function lifecycle and state model are not a drop-in fit for Last Raise's process-local timers and SQLite storage.
 
 ## Release safeguards
 

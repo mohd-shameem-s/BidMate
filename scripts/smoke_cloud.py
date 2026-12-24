@@ -1,4 +1,4 @@
-"""Test a running BidMate cloud backend with synthetic guest data.
+"""Test a running Last Raise cloud backend with synthetic guest data.
 
 Usage: python scripts/smoke_cloud.py http://127.0.0.1:8000
 Creates one test room and two guest profiles; leaves them for inspection.
@@ -45,6 +45,7 @@ with httpx.Client(base_url=base, timeout=20, trust_env=False) as client:
         assert initial["type"] == "state"
         state = request("POST", path + "/start", headers=h)["state"]
         iid = state["items"][0]["id"]
+        time.sleep(state.get("start_remaining_ms", 0) / 1000 + .15)
         request("POST", path + "/bid", headers=h, params={"item_id": iid, "round_no": 1, "amount": 100})
         limit = time.monotonic() + 25
         saw_bid = False

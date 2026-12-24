@@ -8,7 +8,7 @@ def test_public_room(tmp_path, monkeypatch):
     main.init_db()
     monkeypatch.setenv('BIDMATE_PUBLIC','1')
     with TestClient(main.app, base_url='https://testserver') as c:
-        assert c.get('/healthz').json()['version']=='1.1.0'
+        assert c.get('/healthz').json()['version']=='1.2.0'
         assert c.get('/').headers['strict-transport-security']=='max-age=31536000'
         assert 'data-password="roomPassword"' in c.get('/').text
         room=c.post('/api/rooms',json={'name':'Host','password':'secret'}).json()
@@ -38,7 +38,7 @@ def test_navigation_markup_and_cache():
         response = client.get("/")
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-cache"
-        assert "© 2027 BidMate" in response.text
+        assert "© 2027 Last Raise" in response.text
         parsed = IDs()
         parsed.feed(response.text)
         for key in ("sideMenu", "menuToggle", "menuClose", "arenaSettings", "brandHome",

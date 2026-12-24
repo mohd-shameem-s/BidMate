@@ -1,4 +1,4 @@
-"""Create PWA icons from the actual BidMate gavel favicon (Pillow, one time only)."""
+"""Create PWA icons from the actual Last Raise gavel favicon (Pillow, one time only)."""
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageOps
 
@@ -39,4 +39,4 @@ maskable.convert("RGB").save(STATIC / "bidmate-maskable-512.png", optimize=True)
 
 # iOS supplies the home-screen corner mask itself.
 square_logo(180).convert("RGB").save(STATIC / "bidmate-apple-180.png", optimize=True)
-print("Created all four BidMate PWA icons from", SOURCE)
+print("Created all four Last Raise PWA icons from", SOURCE)

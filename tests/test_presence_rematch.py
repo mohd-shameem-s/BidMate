@@ -55,8 +55,10 @@ def test_departed_leader_keeps_bid_and_rematch_requires_consent(tmp_path, monkey
         assert state["room"]["status"]=="finished"
         assert state["purchases"][0]["winner_id"]==people[1]["player_id"]
         assert client.post(path+"/rematch?generation=1",headers=h).status_code==409
-        assert client.post(path+"/rematch/request?generation=1",headers=k).status_code==403
-        assert client.post(path+"/rematch/request?generation=1",headers=h).status_code==200
+        assert client.post(path+"/rematch/request?generation=1",headers=k).status_code==200
+        assert client.post(path+"/rematch/request?generation=1",headers=h).status_code==409
+        assert client.post(path+"/rematch/respond?generation=1&accept=true",headers=h).status_code==200
+        assert client.post(path+"/rematch/respond?generation=1&accept=false",headers=k).status_code==200
         assert client.post(path+"/rematch?generation=1",headers=h).status_code==409
         assert client.post(path+"/rematch/respond?generation=0&accept=true",headers=k).status_code==409
         assert client.post(path+"/rematch/respond?generation=1&accept=false",headers=k).status_code==200

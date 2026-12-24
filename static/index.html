@@ -8,7 +8,7 @@
 
     <link rel="icon" type="image/png" href="/static/favicon.png?v=3">
 
-    <title>BidMate – Friends Auction</title>
+    <title>Last Raise – The Auction Arena</title>
 
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,9 +17,10 @@
     <script>try { if (localStorage.getItem("bidmate_theme") === "light") document.documentElement.dataset.theme = "light"; } catch {}</script>
     <link rel="stylesheet" href="/static/style.css?v=60">
     <link rel="stylesheet" href="/static/ui.css?v=8">
-    <link rel="stylesheet" href="/static/arena.css?v=110">
-    <link rel="stylesheet" href="/static/navigation.css?v=110">
-    <link rel="manifest" href="/static/manifest.json?v=gavel3">
+    <link rel="stylesheet" href="/static/arena.css?v=120">
+    <link rel="stylesheet" href="/static/navigation.css?v=120">
+    <link rel="stylesheet" href="/static/last-raise.css?v=122">
+    <link rel="manifest" href="/static/manifest.json?v=120">
     <link rel="apple-touch-icon" href="/static/bidmate-apple-180.png">
 
     <meta name="theme-color" content="#694be4">
@@ -27,6 +28,34 @@
 
 <body>
 
+    <div id="introSplash" class="intro-splash hidden" aria-hidden="true">
+        <div class="intro-stage">
+            <svg class="intro-drawing" viewBox="0 0 300 230" aria-hidden="true">
+                <defs><linearGradient id="hammerShade" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#cabaff"/></linearGradient></defs>
+                <ellipse class="intro-floor" cx="150" cy="185" rx="85" ry="15" fill="#0b061b" opacity=".4"/>
+                <rect class="intro-block" x="96" y="159" width="108" height="15" rx="7" fill="#b4a0ff"/>
+                <rect class="intro-block" x="87" y="174" width="126" height="10" rx="5" fill="#7755e9"/>
+                <g class="intro-hammer" fill="url(#hammerShade)">
+                    <rect x="137" y="89" width="14" height="88" rx="7" transform="rotate(-75 144 97)"/>
+                    <g transform="rotate(-75 144 97)"><rect x="104" y="68" width="79" height="42" rx="9"/><rect x="98" y="64" width="17" height="50" rx="5"/><rect x="174" y="64" width="17" height="50" rx="5"/></g>
+                </g>
+                <g class="intro-sparks" fill="#c3aaff">
+                    <path style="--dx:-84px;--dy:-59px;--spin:-160deg" d="M150 151l5 9-11-2Z"/>
+                    <path style="--dx:85px;--dy:-71px;--spin:120deg" d="M151 151l7 10-12-2Z"/>
+                    <path style="--dx:-110px;--dy:-17px;--spin:-90deg" d="M150 151l4 8-9 1Z"/>
+                    <path style="--dx:112px;--dy:-12px;--spin:160deg" d="M150 151l5 7-9 3Z"/>
+                    <path style="--dx:-32px;--dy:-101px;--spin:130deg" d="M152 151l4 9-11-3Z"/>
+                    <path style="--dx:40px;--dy:-90px;--spin:-120deg" d="M150 151l5 10-10-2Z"/>
+                </g>
+            </svg>
+            <div class="intro-brand"><img src="/static/favicon.png" alt="" width="88" height="88"><strong>Last Raise</strong><span>The Auction Arena</span></div>
+        </div>
+    </div>
+    <div id="startOverlay" class="start-overlay hidden" aria-live="polite">
+        <svg viewBox="0 0 90 112" class="hourglass" aria-hidden="true"><path d="M18 8H72V22C72 40 54 45 45 56C36 45 18 40 18 22V8ZM18 104H72V90C72 72 54 67 45 56C36 67 18 72 18 90V104Z" fill="#ffffff12" stroke="#ddd1ff" stroke-width="3"/><path class="glass-upper" d="M24 27H66C63 39 50 44 45 51C40 44 27 39 24 27Z" fill="#c2a7ff"/><path class="glass-lower" d="M24 98H66C62 87 50 77 45 73C40 77 28 87 24 98Z" fill="#c2a7ff"/><path class="sand-stream" d="M45 52V84" stroke="#e1d0ff" stroke-width="2" stroke-dasharray="2 5"/><path d="M14 7H76M14 105H76" stroke="#f2eaff" stroke-width="7" stroke-linecap="round"/></svg>
+        <span class="count-caption">Auction starts in</span><strong id="startNumber">5</strong><span id="startStatus">Get your bids ready</span>
+    </div>
+    <div id="reactionLayer" aria-live="off" aria-hidden="true"></div>
     <div class="ambient-sky" aria-hidden="true"></div>
 
     <header>
@@ -38,10 +67,11 @@
                 width="38"
                 height="38"
             >
-            <span>BidMate</span>
+            <span>Last Raise</span>
         </a>
         <div class="header-tools">
-            <span class="tag">FRIENDS AUCTION CLUB</span>
+            <span class="tag">THE AUCTION ARENA</span>
+            <button type="button" id="helpBtn" class="menu-toggle help-toggle" aria-label="How to play" title="How to play">?</button>
             <button type="button" id="menuToggle" class="menu-toggle hidden" aria-label="Open menu" aria-controls="sideMenu" aria-expanded="false"><span class="menu-bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
         </div>
     </header>
@@ -51,9 +81,9 @@
         <section id="authPanel" class="panel auth-panel">
 
             <div class="auth-showcase">
-                <span class="auth-kicker">THE FRIENDS AUCTION CLUB</span>
+                <span class="auth-kicker">THE AUCTION ARENA</span>
                 <img class="auth-emblem" src="/static/favicon.png" alt="" width="88" height="88">
-                <h1>Bid together.<br> Win together.</h1>
+                <h1>One More Bid.<br>One More Chance.</h1>
                 <p>Build your wishlist, challenge your friends and make every bid count.</p>
                 <div class="auth-perks">
                     <span>Private rooms</span>
@@ -64,7 +94,7 @@
             </div>
 
             <div class="auth-content">
-                <h2>Welcome to BidMate</h2>
+                <h2>Welcome to Last Raise</h2>
                 <p>Choose how to play and enter your auction arena.</p>
 
                 <p id="inviteAuthNotice" class="invite-notice hidden" role="status"></p>
@@ -217,6 +247,54 @@
                 <button id="logoutBtn" class="drawer-action drawer-logout hidden" type="button">Sign out</button>
             </div>
         </dialog>
+            <dialog id="helpDialog" class="panel help-dialog" aria-labelledby="helpTitle">
+                <div class="dialog-title"><h2 id="helpTitle">How to play</h2><button type="button" class="close-x" id="closeHelp" aria-label="Close guide">×</button></div>
+
+                <ol class="guide-steps">
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">👥</span>
+                        <h3>Create or join</h3>
+                        <p>Choose a mode and share your six-character room code with friends.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">🎁</span>
+                        <h3>Build a wishlist</h3>
+                        <p>Add unique items, set their minimum bids and mark yourself ready.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">⚡</span>
+                        <h3>Bid or pass</h3>
+                        <p>Use your virtual wallet to bid. Each accepted bid resets the timer unless the item sells immediately. Pass to skip the item.</p>
+                    </li>
+                    <li>
+                        <span class="guide-step-icon" aria-hidden="true">🏆</span>
+                        <h3>Celebrate and compare</h3>
+                        <p>Compare purchases and balances, view results, export them or play again.</p>
+                    </li>
+                </ol>
+                <div class="guide-rules">
+                    <h3>Fair play</h3>
+                    <ul>
+                        <li>The highest bidder cannot bid again or pass until outbid.</li>
+                        <li>Passing applies to the current item and round.</li>
+                        <li>Unsold items get one more chance in round two.</li>
+                        <li>At least two players and one item are needed to start.</li>
+                    </ul>
+                </div>
+            </dialog>
+                        <dialog id="readinessNotice" class="panel request-dialog" aria-label="Wishlist reminder">
+
+                            <h3>🔔 Ready to start?</h3>
+
+                            <p>The host is waiting. Have you finished your wishlist?</p>
+
+                            <div class="ready-actions">
+                                <button id="needTime" class="btn ghost">I need more time</button>
+                                <button id="finishNow" class="btn primary">Done, I’m ready</button>
+                            </div>
+
+                        </dialog>
+        <dialog id="rematchNotice" class="panel request-dialog" aria-labelledby="rematchNoticeTitle"><span class="request-icon" aria-hidden="true">↻</span><h2 id="rematchNoticeTitle">One more round?</h2><p id="rematchNoticeText"></p><div class="request-buttons"><button type="button" id="popupDecline" class="btn ghost">Decline</button><button type="button" id="popupAccept" class="btn primary">Accept rematch</button></div></dialog>
         <dialog id="dashboardPanel" class="panel" aria-labelledby="historyTitle">
 
             <h2 id="historyTitle">My auction history</h2>
@@ -250,7 +328,7 @@
 
             <div class="home-intro">
                 <div class="home-intro-copy">
-                    <h1 id="homeTitle">Your wishlist.<br><span>Their bids.</span></h1>
+                    <h1 id="homeTitle">One More Bid. <span>One More Chance.</span></h1>
                     <p class="lead">Create a private auction, challenge your friends and see who makes the winning bid.</p>
                     <div class="home-jump">
                         <a class="btn home-create-link" href="#create-room">Create room <span aria-hidden="true">→</span></a>
@@ -264,47 +342,7 @@
                 </div>
             </div>
 
-            <details class="panel play-guide">
-                <summary>
-                    <span class="guide-heading">
-                        <strong>How to play</strong>
-                        <small>Learn the game in four simple steps</small>
-                    </span>
-                    <span class="guide-chevron" aria-hidden="true"></span>
-                </summary>
 
-                <ol class="guide-steps">
-                    <li>
-                        <span class="guide-step-icon" aria-hidden="true">👥</span>
-                        <h3>Create or join</h3>
-                        <p>Choose a mode and share your six-character room code with friends.</p>
-                    </li>
-                    <li>
-                        <span class="guide-step-icon" aria-hidden="true">🎁</span>
-                        <h3>Build a wishlist</h3>
-                        <p>Add unique items, set their minimum bids and mark yourself ready.</p>
-                    </li>
-                    <li>
-                        <span class="guide-step-icon" aria-hidden="true">⚡</span>
-                        <h3>Bid or pass</h3>
-                        <p>Use your virtual wallet to bid. Each accepted bid resets the timer unless the item sells immediately. Pass to skip the item.</p>
-                    </li>
-                    <li>
-                        <span class="guide-step-icon" aria-hidden="true">🏆</span>
-                        <h3>Celebrate and compare</h3>
-                        <p>Compare purchases and balances, view results, export them or play again.</p>
-                    </li>
-                </ol>
-                <div class="guide-rules">
-                    <h3>Fair play</h3>
-                    <ul>
-                        <li>The highest bidder cannot bid again or pass until outbid.</li>
-                        <li>Passing applies to the current item and round.</li>
-                        <li>Unsold items get one more chance in round two.</li>
-                        <li>At least two players and one item are needed to start.</li>
-                    </ul>
-                </div>
-            </details>
 
             <div class="home-grid">
 
@@ -333,7 +371,7 @@
 
                         <div id="modeInfo" class="mode-info" aria-live="polite"></div>
 
-                        <div class="home-form-pair">
+                        <div class="room-settings-grid">
                             <div>
                                 <label for="coins">Starting budget</label>
                                 <input id="coins" type="number" min="100" value="1000">
@@ -342,9 +380,6 @@
                                 <label for="increment">Bid increment</label>
                                 <input id="increment" type="number" min="1" value="50">
                             </div>
-                        </div>
-
-                        <div class="home-form-pair">
                             <div>
                                 <label for="currency">Virtual currency</label>
                                 <select id="currency">
@@ -414,13 +449,12 @@
                         </div>
 
                         <p id="joinError" role="alert"></p>
+                        <div class="join-room-tip">
+                            <strong>Can't find the room?</strong>
+                            <p>Check the code with your host. Old or inactive room codes won't work.</p>
+                        </div>
                         <button id="joinSubmit" class="btn dark full">Join the room <span aria-hidden="true">→</span></button>
                     </form>
-
-                    <div class="join-room-tip">
-                        <strong>Can't find the room?</strong>
-                        <p>Check the code with your host. Old or inactive room codes won't work.</p>
-                    </div>
 
                 </article>
 
@@ -441,11 +475,25 @@
                 </div>
 
                 <div class="invite-actions">
+                    <button type="button" id="arenaHelp" class="menu-toggle help-toggle" aria-label="How to play" title="How to play">?</button>
                     <button type="button" class="menu-toggle hidden" id="arenaSettings" aria-label="Open menu" aria-controls="sideMenu" aria-expanded="false"><span class="menu-bars" aria-hidden="true"><i></i><i></i><i></i></span></button>
-                    <button class="btn ghost" id="leaveRoomBtn">Leave room</button>
+                    <button type="button" class="btn ghost room-icon-action" id="leaveRoomBtn" aria-label="Leave room" title="Leave room">
+                        <svg class="room-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 17l5-5-5-5M15 12H3M15 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/></svg>
+                        <span class="room-action-label">Leave room</span>
+                    </button>
                     <button class="btn ghost hidden" id="endAuctionBtn">End auction</button>
-                    <button class="btn ghost" id="copyCode">▣ Copy code</button>
-                    <button class="btn primary" id="shareInvite">↗ Share invite link</button>
+                    <button type="button" class="btn ghost room-icon-action" id="copyCode" aria-label="Copy code" title="Copy code">
+                        <svg class="room-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/></svg>
+                        <span class="room-action-label">Copy code</span>
+                    </button>
+                    <button type="button" class="btn primary room-icon-action" id="shareInvite" aria-label="Share invite link" title="Share invite link">
+                        <svg class="room-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 10.5 6.8-4M8.6 13.5l6.8 4"/></svg>
+                        <span class="room-action-label">Share invite link</span>
+                    </button>
+                    <button type="button" class="btn ghost room-icon-action hidden" id="lobbyPlayersBtn" aria-label="Players and controls" aria-controls="roomSidebar" title="Players &amp; controls">
+                        <svg class="room-action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a6 6 0 0 1 12 0v2M16 4a3 3 0 0 1 0 6M17 14a5 5 0 0 1 5 5v1"/></svg>
+                        <span class="room-action-label">Players &amp; controls</span>
+                    </button>
                 </div>
 
             </div>
@@ -460,7 +508,7 @@
             </div>
 
             <dialog id="inviteDialog" class="invite-dialog" aria-labelledby="inviteDialogTitle">
-                <h2 id="inviteDialogTitle">Invite friends</h2>
+                <div class="dialog-title"><h2 id="inviteDialogTitle">Invite friends</h2><button type="button" id="closeInviteDialog" class="close-x" aria-label="Close invite">×</button></div>
                 <p>Share this link. Friends can join after signing in or continuing as a guest.</p>
                 <label for="inviteUrl">Room invitation link</label>
                 <input id="inviteUrl" type="text" readonly>
@@ -468,15 +516,10 @@
                 <div class="invite-actions">
                     <button id="copyInviteLink" class="btn primary">Copy link</button>
                     <button id="nativeShareInvite" class="btn ghost hidden">Share</button>
-                    <button id="closeInviteDialog" class="btn ghost">Done</button>
+
                 </div>
                 <p id="inviteCopyStatus" role="status"></p>
             </dialog>
-
-            <nav class="lobby-quick-links" aria-label="Lobby navigation">
-                <a href="#lobbyPanel" class="btn ghost">Wishlist</a>
-                <a href="#roomSidebar" class="btn ghost">Players &amp; controls</a>
-            </nav>
 
             <nav id="arenaNav" class="arena-nav hidden" aria-label="Auction panels">
                 <button class="btn ghost" data-arena="live" aria-pressed="true">Live auction</button>
@@ -485,7 +528,7 @@
             </nav>
             <div class="room-layout">
 
-                <aside class="panel sidebar" id="roomSidebar" aria-label="Room players and settings">
+                <aside class="panel sidebar" id="roomSidebar" aria-label="Room players and settings" tabindex="-1">
 
                     <div class="section-head">
                         <h3>Players <span id="playerCount" class="count">0/8</span></h3>
@@ -559,18 +602,7 @@
 
                         <p class="muted lobby-description">Add unique items for the room to bid on, then mark yourself ready.</p>
 
-                        <section id="readinessNotice" class="readiness-notice hidden" role="status">
 
-                            <h3>🔔 Ready to start?</h3>
-
-                            <p>The host is waiting. Have you finished your wishlist?</p>
-
-                            <div class="ready-actions">
-                                <button id="needTime" class="btn ghost">I need more time</button>
-                                <button id="finishNow" class="btn primary">Done, I’m ready</button>
-                            </div>
-
-                        </section>
 
                         <form id="itemForm" class="item-form" aria-labelledby="addItemTitle">
                             <h3 id="addItemTitle">Add an item</h3>
@@ -827,6 +859,10 @@
             </div>
 
 
+            <div id="reactionBar" class="reaction-bar hidden" role="group" aria-label="Send reaction">
+                <span>React</span>
+                <button type="button" data-reaction="❤️" aria-label="Heart">❤️</button><button type="button" data-reaction="🔥" aria-label="Fire">🔥</button><button type="button" data-reaction="😂" aria-label="Laugh">😂</button><button type="button" data-reaction="😎" aria-label="Cool">😎</button><button type="button" data-reaction="😭" aria-label="Cry">😭</button><button type="button" data-reaction="😮" aria-label="Surprised">😮</button>
+            </div>
             <details class="panel chat-panel" id="chatPanel">
 
                 <summary>💬 Room chat</summary>
@@ -903,14 +939,16 @@
     </main>
 
 
-    <footer><div>© 2027 BidMate. All rights reserved.</div><div>Just for fun. No real money.</div></footer>
+    <footer><div>© 2027 Last Raise</div><div>Virtual bids. Real excitement. No real money.</div></footer>
 
 
-    <script src="/static/navigation.js?v=110"></script>
-    <script src="/static/app.js?v=110"></script>
-    <script src="/static/v5.js?v=110"></script>
-    <script src="/static/audio.js?v=110"></script>
+    <script src="/static/last-raise.js?v=120"></script>
+    <script src="/static/navigation.js?v=120"></script>
+    <script src="/static/app.js?v=122"></script>
+    <script src="/static/v5.js?v=120"></script>
+    <script src="/static/audio.js?v=120"></script>
     <script src="/static/password.js?v=60"></script>
+    <script src="/static/last-raise-init.js?v=122"></script>
 
 </body>
 

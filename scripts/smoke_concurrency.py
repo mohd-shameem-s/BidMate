@@ -4,7 +4,7 @@ Creates one synthetic room. Run against a disposable test database/branch.
 """
 from concurrent.futures import ThreadPoolExecutor
 import sys
-from time import perf_counter
+from time import perf_counter, sleep
 
 import httpx
 
@@ -26,7 +26,9 @@ with httpx.Client(base_url=base, timeout=30, trust_env=False) as client:
         ready = list(pool.map(lambda p: client.post(path + "/ready?value=true", headers=bearer(p)), players))
     for r in ready:
         r.raise_for_status()
-    item = client.post(path + "/start", headers=bearer(host)).raise_for_status().json()["state"]["items"][0]
+    state = client.post(path + "/start", headers=bearer(host)).raise_for_status().json()["state"]
+    item = state["items"][0]
+    sleep(state.get("start_remaining_ms", 0) / 1000 + .15)
     start = perf_counter()
     with ThreadPoolExecutor(max_workers=8) as pool:
         bids = list(pool.map(lambda p: client.post(path + "/bid", headers=bearer(p), params={"amount": 100, "item_id": item["id"], "round_no": 1}), players))

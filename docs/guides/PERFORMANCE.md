@@ -1,6 +1,6 @@
-# BidMate cloud performance update
+# Last Raise cloud performance update
 
-Applies to the Neon-enabled BidMate branch with the certificate verification fix.
+Applies to the Neon-enabled Last Raise branch with the certificate verification fix.
 Stop all old application processes before applying this update; mixed versions do
 not share the same room locking and revision protocol. Back up the database first.
 

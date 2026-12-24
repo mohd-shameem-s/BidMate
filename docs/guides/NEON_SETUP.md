@@ -1,8 +1,8 @@
-# BidMate — Neon/Vercel preparation
+# Last Raise — Neon/Vercel preparation
 
 This update retains SQLite for ordinary local development. With DATABASE_URL set, the same FastAPI API uses PostgreSQL via psycopg. It creates a fresh PostgreSQL schema automatically. Existing SQLite accounts, rooms, and history are not copied. Keep your old database and do not expose real credentials.
 
-## Windows setup (inside the BidMate project)
+## Windows setup (inside the Last Raise project)
 
 1. Download and extract the update into the project on the vercel-deployment branch.
 2. Install the Neon CLI and authenticate:

@@ -147,7 +147,7 @@ function setCloudClock(remaining) {
 }
 
 function paintCloudTimer(remaining) {
-    if (!state || state.room.status !== "live") return;
+    if (!state || startingAuction() || state.room.status !== "live") return;
     const item = state.items.find(i => i.status === "live");
     const me = state.players.find(p => p.id === playerId);
     if (!item || !me || state.auction_remaining === remaining) return;
@@ -182,6 +182,12 @@ function acceptRoomState(incoming) {
         if (revision < current) return;
         if (revision === current) {
             applyPresence(Object.fromEntries(incoming.players.map(p => [p.id, p.presence])));
+            const wasStarting = startingAuction();
+            updateStartCountdown(incoming.start_remaining_ms);
+            // A snapshot can carry reactions without a new room revision.
+            state.reactions = incoming.reactions || [];
+            if (wasStarting && !startingAuction()) render();
+            else syncReactions();
             if (incoming.room.status === "live") {
                 const remaining = Math.min(state.auction_remaining ?? incoming.auction_remaining, incoming.auction_remaining ?? 0);
                 setCloudClock(remaining);
@@ -191,6 +197,7 @@ function acceptRoomState(incoming) {
         }
     }
     state = incoming;
+    updateStartCountdown(incoming.start_remaining_ms);
     clockAnchor = null;
     if (revision != null && incoming.room.status === "live")
         setCloudClock(incoming.auction_remaining);
@@ -199,7 +206,7 @@ function acceptRoomState(incoming) {
 }
 
 setInterval(() => {
-    if (!connected || !clockAnchor || state?.room?.status !== "live" ||
+    if (!connected || startingAuction() || !clockAnchor || state?.room?.status !== "live" ||
         clockAnchor.revision !== state.room.revision) return;
     const elapsed = Math.floor((performance.now() - clockAnchor.receivedAt) / 1000);
     paintCloudTimer(Math.max(0, clockAnchor.remaining - elapsed));
@@ -284,6 +291,9 @@ function connect() {
             applyPresence(m.presence);
         } else if (m.type === "timer" && state && m.revision === state.room.revision) {
             applyPresence(m.presence);
+            const wasStarting = startingAuction();
+            updateStartCountdown(m.start_remaining_ms);
+            if (wasStarting && !startingAuction()) render();
             if (state.room.status === "live" && m.remaining != null) {
                 const remaining = Math.min(state.auction_remaining ?? m.remaining, m.remaining);
                 setCloudClock(remaining);
@@ -322,6 +332,7 @@ async function loadState() {
         if (incoming.room.revision != null && state?.room?.code === roomCode &&
             state.room.revision > incoming.room.revision) return;
         state = incoming;
+        updateStartCountdown(incoming.start_remaining_ms);
         if (state.room.revision != null && state.room.status === "live")
             setCloudClock(state.auction_remaining);
 
@@ -555,7 +566,7 @@ $("shareInvite").onclick = () => {
     $("inviteUrl").value = url;
     $("inviteCopyStatus").textContent = "";
     $("inviteNetworkHint").textContent = ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname)
-        ? "This is a localhost link. Open BidMate using your computer's LAN IP or public HTTPS address before sharing with other devices."
+        ? "This is a localhost link. Open Last Raise using your computer's LAN IP or public HTTPS address before sharing with other devices."
         : "Friends must be able to reach this server. A local-network address works only on the same accessible network.";
     $("nativeShareInvite").classList.toggle("hidden", typeof navigator.share !== "function");
     if (!$("inviteDialog").open) $("inviteDialog").showModal();
@@ -573,14 +584,13 @@ $("copyInviteLink").onclick = async () => {
         input.select();
         try { copied = document.execCommand("copy"); } catch {}
     }
-    $("inviteCopyStatus").textContent = copied
-        ? "Invitation link copied."
-        : "Select and copy the link above manually.";
+    if (copied) { $("inviteDialog").close(); toast("Invitation link copied."); }
+    else $("inviteCopyStatus").textContent = "Select and copy the link above manually.";
 };
 
 $("nativeShareInvite").onclick = async () => {
     try {
-        await navigator.share({title: "Join my BidMate auction", url: $("inviteUrl").value});
+        await navigator.share({title: "Join my Last Raise auction", url: $("inviteUrl").value});
     } catch (error) {
         if (error.name !== "AbortError") {
             $("inviteCopyStatus").textContent = "Sharing unavailable. Copy the link instead.";
@@ -632,15 +642,17 @@ $("itemForm").onsubmit = async e => {
 
 $("startBtn").onclick = async () => {
     if ($("startBtn").disabled) return;
+    $("startBtn").disabled = true;
     try {
-        await api(`/api/rooms/${roomCode}/start`, {
+        const result = await api(`/api/rooms/${roomCode}/start`, {
             method: "POST"
         });
 
-        toast("Auction started! Good luck.");
+        if (result.state) acceptRoomState(result.state);
 
     } catch (e) {
         toast(e.message);
+        render();
     }
 };
 
@@ -657,7 +669,7 @@ $("bidBtn").onclick = async () => {
             : item.current_bid + state.room.bid_increment
     );
 
-    if (busy || !connected)
+    if (busy || !connected || startingAuction())
         return;
 
     busy = true;
@@ -693,7 +705,7 @@ $("passBtn").onclick = async () => {
     if (!item)
         return;
 
-    if (busy || !connected || item.current_bidder_id === playerId)
+    if (busy || !connected || startingAuction() || item.current_bidder_id === playerId)
         return;
 
     busy = true;
@@ -893,6 +905,7 @@ function render() {
     $("shareInvite").title = isLobby ? "Share a link to this room" : "New players can join only before the auction starts";
     const readiness = lobbyReadiness(r, state.players);
     $("game").classList.toggle("lobby-active", isLobby);
+    $("lobbyPlayersBtn").classList.toggle("hidden", !isLobby);
     $("lobbyReadiness").classList.toggle("hidden", !isLobby);
     $("lobbyModeRow").classList.toggle("hidden", !isLobby);
     $("myReadyPanel").classList.toggle("hidden", !isLobby);
@@ -1082,6 +1095,7 @@ function render() {
 
     }
 
+    syncReactions();
     if (!live) liveVisual = null;
 
     if (live) {
@@ -1126,7 +1140,7 @@ function render() {
         $("bidBtn").disabled =
             busy ||
             !connected ||
-            r.status === "paused" ||
+            r.status === "paused" || startingAuction() ||
             passed ||
             item.current_bidder_id === playerId ||
             next > me.balance ||
@@ -1137,7 +1151,7 @@ function render() {
         $("passBtn").disabled =
             busy ||
             !connected ||
-            r.status === "paused" ||
+            r.status === "paused" || startingAuction() ||
             passed ||
             item.current_bidder_id === playerId ||
             remaining <= 0;
@@ -1150,6 +1164,7 @@ function render() {
             : "Pass on this item ↗";
 
         $("customBid").disabled = $("bidBtn").disabled;
+        $("pauseBtn").disabled = startingAuction();
 
         $("bidHistory").innerHTML = item.bids.length
             ? item.bids.map(
@@ -1368,7 +1383,7 @@ $("exportBtn").onclick = () => {
     const a = document.createElement('a');
 
     a.href = url;
-    a.download = 'bidmate-results.csv';
+    a.download = 'last-raise-results.csv';
 
     a.click();
 
@@ -1601,7 +1616,7 @@ $("authForm").onsubmit = async e => {
 
 
 $("logoutBtn").onclick = async () => {
-    if (!profile || leavingRoom || !confirm(roomCode ? "Leave this auction and sign out?" : "Sign out of BidMate?")) return;
+    if (!profile || leavingRoom || !confirm(roomCode ? "Leave this auction and sign out?" : "Sign out of Last Raise?")) return;
     if (roomCode) {
         leavingRoom = true;
         try {
