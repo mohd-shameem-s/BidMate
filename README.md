@@ -100,30 +100,52 @@ heavyweight frontend framework.
 
 ## Application Screenshots
 
+Explore the Last Raise gaming experience, from entering the application
+and creating a private room to competing in real-time multiplayer auctions.
+
 ### Authentication
 
-Guest access, account authentication and illustrated avatar selection.
+A welcoming interface with guest access, account registration,
+login and illustrated avatar selection.
 
-<img src="docs/screenshots/01-authentication.png"
-     alt="Last Raise Authentication Screen"
-     width="100%">
+<div align="center">
+    <img src="docs/screenshots/01-authentication.png"
+         alt="Last Raise Authentication Screen"
+         width="100%">
+</div>
 
 ### Home Screen
 
-Create private auctions, join friends and explore different game modes.
+A compact and responsive dashboard to create private auctions,
+join friends, configure game settings and explore auction modes.
 
-<img src="docs/screenshots/02-home.png"
-     alt="Last Raise Home Screen"
-     width="100%">
+<div align="center">
+    <img src="docs/screenshots/02-home.png"
+         alt="Last Raise Home Screen"
+         width="100%">
+</div>
+
+### Auction Lobby
+
+Build a shared wishlist, manage room participants, configure
+auction settings and confirm player readiness before gameplay.
+
+<div align="center">
+    <img src="docs/screenshots/03-lobby.png"
+         alt="Last Raise Multiplayer Auction Lobby"
+         width="100%">
+</div>
 
 ### Live Auction Arena
 
-Real-time bidding, player information, virtual wallets, countdowns
-and interactive gameplay.
+Compete in real-time auctions using virtual wallets, synchronized
+countdowns, interactive bidding controls, live chat and player reactions.
 
-<img src="docs/screenshots/03-live-auction.png"
-     alt="Last Raise Live Auction Arena"
-     width="100%">
+<div align="center">
+    <img src="docs/screenshots/04-live-auction.png"
+         alt="Last Raise Live Auction Arena"
+         width="100%">
+</div>
 
 ---
 
@@ -481,7 +503,8 @@ Last-Raise/
 │   └── screenshots/
 │       ├── 01-authentication.png
 │       ├── 02-home.png
-│       └── 03-live-auction.png
+│       ├── 03-lobby.png
+│       └── 04-live-auction.png
 │
 ├── scripts/
 │   ├── build.py
