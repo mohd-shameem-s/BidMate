@@ -25,6 +25,7 @@ with httpx.Client(base_url=base, timeout=20, trust_env=False) as client:
     with connect(url+"/ws/"+host["code"]+"?token="+third["token"],origin=other,open_timeout=15) as ws:
         assert json.loads(ws.recv(timeout=15))["type"]=="state"
         state=post(path+"/start",host)["state"]
+        time.sleep(state.get("start_remaining_ms", 0) / 1000 + .15)
         q={"item_id":state["items"][0]["id"],"round_no":1}
         post(path+"/bid",friend,params={**q,"amount":100})
         post(path+"/leave",friend)

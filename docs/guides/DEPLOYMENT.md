@@ -1,14 +1,14 @@
-# BidMate — Deployment Guide
+# Last Raise — Deployment Guide
 
 **Bid Together. Win Together.**
 
-BidMate is a real-time multiplayer auction platform designed for entertainment, friendly competition and virtual-money bidding.
+Last Raise is a real-time multiplayer auction platform designed for entertainment, friendly competition and virtual-money bidding.
 
-This document provides instructions for running BidMate locally and deploying it to a public server.
+This document provides instructions for running Last Raise locally and deploying it to a public server.
 
 ## 1. Prerequisites
 
-Before deploying BidMate, ensure the following requirements are met:
+Before deploying Last Raise, ensure the following requirements are met:
 
 - Docker and Docker Compose
 - A Linux-based cloud server or VPS for public hosting
@@ -21,13 +21,13 @@ Before deploying BidMate, ensure the following requirements are met:
 Build the Docker image:
 
 ```bash
-docker build -t bidmate .
+docker build -t last-raise .
 ```
 
 Run the application:
 
 ```bash
-docker run --rm -p 127.0.0.1:8000:8000 -v bidmate-data:/data bidmate
+docker run --rm -p 127.0.0.1:8000:8000 -v bidmate-data:/data last-raise
 ```
 
 Open the application in your browser:
@@ -38,15 +38,15 @@ http://localhost:8000
 
 ## 3. Public Deployment
 
-BidMate can be hosted on a cloud server using Docker Compose and Caddy as an HTTPS reverse proxy.
+Last Raise can be hosted on a cloud server using Docker Compose and Caddy as an HTTPS reverse proxy.
 
 ### Step 1 — Clone the Repository
 
-Clone the BidMate GitHub repository and navigate to the project directory.
+Clone the Last Raise GitHub repository and navigate to the project directory.
 
 ```bash
 git clone <repository-url>
-cd BidMate
+cd Last-Raise
 ```
 
 ### Step 2 — Configure the Domain
@@ -79,7 +79,7 @@ docker compose up -d --build
 
 Caddy automatically obtains and manages HTTPS certificates when the domain, DNS records and server ports are correctly configured.
 
-### Step 5 — Access BidMate
+### Step 5 — Access Last Raise
 
 Open the configured domain in a web browser:
 
@@ -108,7 +108,7 @@ Example authorized origin:
 https://your-domain.com
 ```
 
-Users can also access BidMate through the available account and guest authentication options.
+Users can also access Last Raise through the available account and guest authentication options.
 
 ## 5. Application Management
 
@@ -153,7 +153,7 @@ https://your-domain.com/healthz
 
 ## 6. Database and Data Persistence
 
-BidMate uses SQLite for persistent application data.
+Last Raise uses SQLite for persistent application data.
 
 Docker volumes are used to retain data across container restarts and application updates.
 
@@ -181,13 +181,13 @@ The following practices are recommended for public deployment:
 - Keep system packages and dependencies updated.
 - Perform regular security reviews and testing.
 
-BidMate includes session expiration, rate limiting, security headers and WebSocket origin validation.
+Last Raise includes session expiration, rate limiting, security headers and WebSocket origin validation.
 
 An independent security review is recommended before unrestricted public access.
 
 ## 8. Application Architecture
 
-BidMate uses the following technologies:
+Last Raise uses the following technologies:
 
 - Python
 - FastAPI
@@ -208,7 +208,7 @@ Users sharing the same public IP address may also share IP-based rate limits.
 
 ## 9. Browser and Device Compatibility
 
-BidMate is designed to support:
+Last Raise is designed to support:
 
 - Desktop computers
 - Laptops
@@ -223,7 +223,7 @@ Audio notifications, vibration, screen wake lock and PWA installation may vary d
 
 ## 10. Pre-Launch Checklist
 
-Before making BidMate publicly available:
+Before making Last Raise publicly available:
 
 - [ ] Configure the production server.
 - [ ] Configure the domain and DNS records.
@@ -260,7 +260,7 @@ Potential improvements include:
 
 ## 12. Disclaimer
 
-BidMate is intended exclusively for entertainment and virtual-money auctions.
+Last Raise is intended exclusively for entertainment and virtual-money auctions.
 
 The platform does not support real-money bidding, financial transactions or gambling.
 
@@ -270,6 +270,6 @@ Public deployment requires appropriate security testing, performance validation,
 
 ---
 
-**BidMate**
+**Last Raise**
 
 Bid Together. Win Together.

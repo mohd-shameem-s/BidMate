@@ -1,4 +1,4 @@
-name: BidMate checks
+name: Last Raise checks
 
 on:
   push:

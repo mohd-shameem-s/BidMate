@@ -10,7 +10,7 @@ self.addEventListener('fetch', e => {
         e.respondWith(
             fetch(e.request, {cache: "no-cache"}).catch(
                 () => new Response(
-                    'BidMate requires an internet or local server connection. Reconnect and reload.',
+                    'Last Raise requires an internet or local server connection. Reconnect and reload.',
                     {
                         headers: {
                             'Content-Type': 'text/plain'

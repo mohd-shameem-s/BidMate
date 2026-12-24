@@ -369,10 +369,9 @@ function playStateSound() {
     else if (
         next.status === 'live' &&
         old.status === 'lobby'
-    )
-        events.push('start');
-
-    else if (
+    ) {
+        if (!state.start_remaining_ms) events.push('start');
+    } else if (
         next.id &&
         next.id !== old.id
     )

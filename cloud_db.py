@@ -1,4 +1,4 @@
-"""PostgreSQL storage for BidMate; SQLite remains the local default."""
+"""PostgreSQL storage for Last Raise; SQLite remains the local default."""
 
 from contextlib import contextmanager
 from hashlib import blake2b
@@ -171,4 +171,12 @@ def init_postgres(url):
                 ALTER TABLE players ADD COLUMN IF NOT EXISTS left_room INTEGER NOT NULL DEFAULT 0;
                 ALTER TABLE players ADD COLUMN IF NOT EXISTS rematch_response TEXT NOT NULL DEFAULT '';
                 INSERT INTO bidmate_schema(version) VALUES(3);
+            """, prepare=False)
+
+        if not db.conn.execute("SELECT 1 FROM bidmate_schema WHERE version=4").fetchone():
+            db.conn.execute("""
+                ALTER TABLE rooms ADD COLUMN IF NOT EXISTS starts_at TEXT DEFAULT '';
+                ALTER TABLE rooms ADD COLUMN IF NOT EXISTS rematch_requester TEXT DEFAULT '';
+                ALTER TABLE rooms ADD COLUMN IF NOT EXISTS reaction_events TEXT DEFAULT '[]';
+                INSERT INTO bidmate_schema(version) VALUES(4);
             """, prepare=False)

@@ -23,6 +23,7 @@ with sync_playwright() as pw:
         expect(page.locator("#soundBtn")).to_be_hidden()
         expect(page.locator("footer")).to_contain_text("© 2027")
         expect(page.locator("#soundBtn")).to_have_attribute("aria-pressed","true")
+        expect(page.locator("#introSplash")).to_be_hidden(timeout=6000)
         page.locator("#profileName").fill("Navigation host")
         page.locator("#authSubmit").click()
         expect(page.locator("#home")).to_be_visible()
@@ -69,6 +70,7 @@ with sync_playwright() as pw:
             assert api.post(path+"/ready?value=true", headers=headers).ok
         assert api.post(path+"/start", headers=h).ok
         expect(page.locator("body")).to_have_class("auction-active", timeout=12000)
+        expect(page.locator("#startOverlay")).to_be_hidden(timeout=10000)
         no_horizontal_scroll()
         menu("#arenaSettings")
         back()

@@ -44,6 +44,7 @@ def test_shared_deadline_logic_without_background_timer(tmp_path, monkeypatch):
         conn.execute("ALTER TABLE rooms ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
     monkeypatch.setattr(main, "db", fixture_db)
     monkeypatch.setattr(main, "DATABASE_URL", "fixture")
+    monkeypatch.setattr(main, "START_DELAY_SECONDS", 5)
     with TestClient(main.app) as client:
         room = client.post("/api/rooms", json={"name": "Host"}).json()
         path_api = "/api/rooms/" + room["code"]
@@ -58,6 +59,11 @@ def test_shared_deadline_logic_without_background_timer(tmp_path, monkeypatch):
         revision = state["room"]["revision"]
         update, status = main.cloud_room_update(room["code"], friend["token"], revision)
         assert status == "live" and update["type"] == "timer"
+        assert 0 < update["start_remaining_ms"] <= 5000
+        with fixture_db() as db:
+            db.execute("UPDATE rooms SET starts_at=? WHERE code=?", (main.iso(main.now_utc()-timedelta(seconds=1)), room["code"]))
+        update, _ = main.cloud_room_update(room["code"], friend["token"], revision)
+        assert update["start_remaining_ms"] == 0
         assert main.cloud_room_update(room["code"], "invalid", revision) == (None, None)
         item = state["items"][0]["id"]
         assert client.post(path_api + f"/bid?item_id={item}&round_no=1&amount=100", headers=host).status_code == 200
