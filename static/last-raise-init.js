@@ -5,6 +5,33 @@
     for (const id of ["readinessNotice","rematchNotice"]) {
         $(id).addEventListener("cancel", event => event.preventDefault());
     }
+    // Keep form validation messages in the app too, without bypassing native
+    // required/min/max validation or showing multiple errors at once.
+    let invalidField = null;
+    const fieldErrors = new WeakMap();
+    document.addEventListener("invalid", event => {
+        event.preventDefault();
+        if (invalidField) return;
+        invalidField = event.target;
+        setTimeout(() => {
+            const field = invalidField;
+            invalidField = null;
+            const message = field.validationMessage || "Check this field.";
+            if (field.closest("dialog[open]")) {
+                let error = fieldErrors.get(field);
+                if (!error || !error.isConnected) {
+                    error = document.createElement("small");
+                    error.className = "app-field-error";
+                    error.setAttribute("role", "alert");
+                    field.insertAdjacentElement("afterend", error);
+                    fieldErrors.set(field, error);
+                    field.addEventListener("input", () => error.remove(), {once:true});
+                }
+                error.textContent = message;
+            } else toast(message);
+            field.focus();
+        }, 0);
+    }, true);
     // Existing dialog actions remain available after network errors.
     document.addEventListener("close", queuePendingDialog, true);
     $("popupAccept").onclick = () => rematchAction("/respond", "&accept=true");
@@ -51,6 +78,7 @@
     function finishIntro() {
         clearTimeout(introTimer);
         introTimer = null;
+        delete document.documentElement.dataset.introPending;
         splash.classList.add("hidden");
         splash.classList.remove("intro-playing");
         if (introAudio) introAudio.pause();
@@ -59,8 +87,9 @@
 
     function playIntro() {
         // Never obscure a room when rejoining or during live gameplay.
-        if (document.hidden || roomCode || introTimer !== null ||
+        if (document.hidden || roomCode || (typeof restoringRoom !== "undefined" && restoringRoom) || introTimer !== null ||
             matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        document.documentElement.dataset.introPending = "true";
         splash.classList.remove("hidden");
         splash.classList.add("intro-playing");
         try {
@@ -70,7 +99,7 @@
                 introAudio.play().catch(() => {});
             }
         } catch {}
-        introTimer = setTimeout(finishIntro, 3200);
+        introTimer = setTimeout(finishIntro, 4000);
     }
 
     function resumeIntro() {
@@ -111,5 +140,12 @@
         if (!document.hidden) rememberActivity();
     }, 30000);
 
-    if (!document.hidden) resumeIntro();
+    clearTimeout(window.introBootTimeout);
+    if (!document.hidden) {
+        if (window.introBootExpired) rememberActivity();
+        else resumeIntro();
+    }
+    // An idle launch which recovered a room or enabled reduced motion must
+    // immediately reveal the actual screen rather than keep the prepaint gate.
+    if (introTimer === null) delete document.documentElement.dataset.introPending;
 })();

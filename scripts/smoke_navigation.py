@@ -63,7 +63,7 @@ with sync_playwright() as pw:
         path = base + "/api/rooms/" + code
         api = context.request
         friend = api.post(path+"/join", data={"name":"Navigation friend"}).json()
-        h = {"Authorization":"Bearer "+session["token"]}
+        h = {"Authorization":"Bearer "+session["token"], "X-Last-Raise-Client":page.evaluate("sessionClient")}
         j = {"Authorization":"Bearer "+friend["token"]}
         assert api.post(path+"/items", headers=h, data={"name":"Test prize","min_bid":100}).ok
         for headers in (h,j):
@@ -75,12 +75,14 @@ with sync_playwright() as pw:
         menu("#arenaSettings")
         back()
         expect(page.locator("#sideMenu")).to_be_hidden()
-        page.once("dialog", lambda dialog: dialog.dismiss())
         back()
+        expect(page.locator("#appDialog")).to_be_visible()
+        page.locator("#appDialogCancel").click()
         expect(page.locator("#game")).to_be_visible()
         page.wait_for_function("history.state.bidmateNav.screen === 'room'")
-        page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#endAuctionBtn").click()
+        expect(page.locator("#appDialog")).to_be_visible()
+        page.locator("#appDialogConfirm").click()
         expect(page.locator("#resultsPanel")).to_be_visible(timeout=12000)
         if width<500:
             back()
@@ -91,8 +93,9 @@ with sync_playwright() as pw:
         assert not errors, errors
         no_horizontal_scroll()
         menu()
-        page.once("dialog", lambda dialog: dialog.accept())
         page.locator("#logoutBtn").click()
+        expect(page.locator("#appDialog")).to_be_visible()
+        page.locator("#appDialogConfirm").click()
         expect(page.locator("#authPanel")).to_be_visible()
         assert not errors, errors
         print(f"PASS: {width}x{height} guest, drawer, preferences, reload, audio/history, play, cancel Back, results to home, sign out")

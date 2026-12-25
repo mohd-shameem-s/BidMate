@@ -14,6 +14,86 @@ let token = null,
 
 const $ = id => document.getElementById(id);
 
+// Each active screen holds its own credential. The Web Lock prevents a
+// second tab (including duplicated tabs) from reusing the saved credential.
+const SCREEN_KEY = "last_raise_active_screen";
+let sessionClient = "", sessionBlocked = false, restoringRoom = false;
+function readStored(key, storage = localStorage) {
+    try { return storage.getItem(key); } catch { return null; }
+}
+function newScreenCredential() {
+    return Array.from(crypto.getRandomValues(new Uint8Array(32)), n => n.toString(16).padStart(2,"0")).join("");
+}
+function lockScreen(id) {
+    return new Promise(resolve => {
+        navigator.locks.request("last-raise-screen:" + id, {ifAvailable:true}, lock => {
+            resolve(!!lock);
+            // Held for this document's lifetime; released on close/navigation.
+            if (lock) return new Promise(() => {});
+        }).catch(() => resolve(false));
+    });
+}
+async function initializeScreen() {
+    const tabSaved = readStored(SCREEN_KEY, sessionStorage);
+    const reload = ["reload","back_forward"].includes(performance.getEntriesByType("navigation")[0]?.type);
+    const saved = (reload && tabSaved) || readStored(SCREEN_KEY);
+    const valid = /^[a-f0-9]{64}$/.test(saved || "");
+    if (navigator.locks) {
+        let candidate = valid ? saved : newScreenCredential();
+        if (!(await lockScreen(candidate))) {
+            candidate = newScreenCredential();
+            await lockScreen(candidate);
+        }
+        sessionClient = candidate;
+    } else {
+        // No Web Locks: never reuse a potentially cloned tab credential.
+        // A reload/reopen can explicitly claim the account again.
+        sessionClient = newScreenCredential();
+    }
+    try { sessionStorage.setItem(SCREEN_KEY, sessionClient); } catch {}
+}
+const sessionReady = initializeScreen();
+function rememberScreen() {
+    try { localStorage.setItem(SCREEN_KEY, sessionClient); } catch {}
+}
+function isSessionConflict(error) {
+    return error.status === 409 && error.message === "This session is active on another screen.";
+}
+async function withTakeover(url, options) {
+    try { return await api(url, options); }
+    catch (error) {
+        if (!isSessionConflict(error)) throw error;
+        if (!await confirmApp("This account is open on another screen. Continue here? The other screen will lose access, but your auction and balance will be preserved.", "Already playing on another screen", "Continue here")) throw Error("Session transfer cancelled.");
+        return api(url + (url.includes("?") ? "&" : "?") + "takeover=true", options);
+    }
+}
+function showSessionEnded(message = "This session was moved to another screen. Your auction progress is safe.") {
+    if (sessionBlocked) return;
+    sessionBlocked = true;
+    stopRoomSync();
+    roomCode = null; token = null; playerId = null; state = null; profile = null;
+    leavingRoom = false; busy = false; endingAuction = false; joinBusy = false; directAttempted = false;
+    document.body.classList.remove("auction-active");
+    // Never remove shared browser storage here; the new owner may be using it.
+    try { sessionStorage.setItem("bidmate_profile","null"); sessionStorage.setItem("bidmate_session","null"); } catch {}
+    $("game").classList.add("hidden");
+    $("home").classList.add("hidden");
+    $("profileBar").classList.add("hidden");
+    $("directInvitePanel").classList.add("hidden");
+    $("authPanel").classList.remove("hidden");
+    popupPending = null;
+    updateStartCountdown(0);
+    $("passModal").classList.add("hidden");
+    $("winPopup").classList.add("hidden");
+    $("reactionLayer").replaceChildren();
+    for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+    menuEntry = false; menuClosing = false; navigationAction = null;
+    drawerExpanded(false);
+    resetHomeEntry();
+    syncNavigationMenu();
+    $("sessionEndedMessage").textContent = message;
+    $("sessionEnded").showModal();
+}
 // Invitation URLs carry only a room code, never a session token or password.
 function normalizeInviteCode(value) {
     const code = String(value ?? "").trim().toUpperCase();
@@ -106,31 +186,50 @@ function toast(msg) {
 }
 
 
+// Bound requests through the complete response body. Never retry a mutation:
+// the server may already have committed it before a timeout.
+async function requestJSON(url, opts = {}, timeout = 12000, controller = new AbortController()) {
+    const deadline = setTimeout(() => controller.abort(), timeout);
+    try {
+        await sessionReady;
+        const response = await fetch(url, {...opts, headers:{...opts.headers, "X-Last-Raise-Client":sessionClient}, cache:"no-store", signal:controller.signal});
+        const data = await response.json();
+        return {response, data};
+    } finally { clearTimeout(deadline); }
+}
 async function api(url, opts = {}) {
-    let r = await fetch(url, {
-        headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token || ""}`
-        },
-        ...opts
-    });
-
-    let d = await r.json().catch(
-        () => ({ detail: "Unexpected server response" })
-    );
+    const code = roomCode, session = token;
+    let r, d;
+    try {
+        ({response:r, data:d} = await requestJSON(url, {
+            headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${session || ""}`
+            },
+            ...opts
+        }));
+    } catch (error) {
+        if (code && code === roomCode && session === token) requestRoomSync();
+        throw Error(error.name === "AbortError"
+            ? "Request timed out. Checking room status; verify before trying again."
+            : "Connection interrupted. Please try again once synchronized.");
+    }
 
     if (!r.ok) {
+        if (code && code === roomCode && session === token && [400,409].includes(r.status)) requestRoomSync();
         if (typeof playSound === "function")
             playSound("error");
 
         const error = Error(d.detail || "Request failed");
         error.status = r.status;
+        if (isSessionConflict(error) && !url.startsWith("/api/session/claim") && !url.includes("/claim") &&
+            !url.startsWith("/api/profile/login") && !url.startsWith("/api/auth/google")) showSessionEnded();
         throw error;
     }
 
     // HTTP responses already contain the committed room snapshot. Use it
     // immediately instead of waiting for the next cloud WebSocket poll.
-    if (d.state?.room?.revision != null && d.state.room.code === roomCode)
+    if (code === roomCode && session === token && d.state?.room?.code === roomCode)
         acceptRoomState(d.state);
     return d;
 }
@@ -183,7 +282,7 @@ function acceptRoomState(incoming) {
         if (revision === current) {
             applyPresence(Object.fromEntries(incoming.players.map(p => [p.id, p.presence])));
             const wasStarting = startingAuction();
-            updateStartCountdown(incoming.start_remaining_ms);
+            updateStartCountdown(Math.min(state.start_remaining_ms ?? incoming.start_remaining_ms, incoming.start_remaining_ms ?? 0));
             // A snapshot can carry reactions without a new room revision.
             state.reactions = incoming.reactions || [];
             if (wasStarting && !startingAuction()) render();
@@ -227,130 +326,196 @@ function enterGame(code, pid, secret) {
         "bidmate_session",
         JSON.stringify({ roomCode, playerId, token })
     );
+    try { sessionStorage.setItem("bidmate_session", JSON.stringify({roomCode,playerId,token})); } catch {}
 
     $("home").classList.add("hidden");
     $("directInvitePanel").classList.add("hidden");
     $("game").classList.remove("hidden");
 
     navigationEnterRoom();
-    connect();
-    loadState();
+    startRoomSync();
 }
 
 
 let heartbeatBusy = false, leavingRoom = false;
+let syncTimer = null, syncController = null, syncEpoch = 0, socketRetry = 0;
+let lastRoomMessage = 0, lastFullSync = 0, syncFailures = 0, roomTransport = null;
+let lastHeartbeat = 0;
 
+function setConnection(online) {
+    const changed = connected !== online;
+    connected = online;
+    const label = online ? "Connected" : "Synchronizing — reconnecting";
+    if ($("connectionStatus").textContent !== label) $("connectionStatus").textContent = label;
+    if (changed && state) {
+        render();
+        if (!online && startingAuction()) $("startStatus").textContent = "Synchronizing — reconnecting";
+    }
+}
+function noteRoomMessage() {
+    lastRoomMessage = performance.now();
+    setConnection(true);
+}
 async function sendHeartbeat() {
-    if (!roomCode || !token || heartbeatBusy || leavingRoom) return;
-    const code = roomCode, session = token;
+    if (!roomCode || !token || heartbeatBusy || leavingRoom || document.hidden) return;
+    const code = roomCode, session = token, epoch = syncEpoch;
     heartbeatBusy = true;
     try {
-        const response = await fetch(`/api/rooms/${code}/presence`, {
-            method: "POST", headers: {Authorization: `Bearer ${session}`}, cache: "no-store"
-        });
-        if (!leavingRoom && roomCode === code && token === session && response.status === 401) {
-            exitRoom();
-        }
+        const {response, data} = await requestJSON(`/api/rooms/${code}/presence`, {
+            method:"POST", headers:{Authorization:`Bearer ${session}`}
+        }, 5000);
+        if (epoch !== syncEpoch || leavingRoom) return;
+        if (response.status === 409 && data.detail === "This session is active on another screen.") { showSessionEnded(); return; }
+        if (response.status === 401) exitRoom();
+        if (response.ok) lastHeartbeat = performance.now();
     } catch {} finally {
-        heartbeatBusy = false;
+        if (epoch === syncEpoch) heartbeatBusy = false;
     }
 }
-setInterval(sendHeartbeat, 9000);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) sendHeartbeat();
-});
-
-function connect() {
-    if (socket)
-        socket.close();
-
-    let proto = location.protocol === "https:" ? "wss" : "ws";
-
-    socket = new WebSocket(
-        `${proto}://${location.host}/ws/${roomCode}?token=${encodeURIComponent(token)}`
-    );
-
-    const activeSocket = socket;
-    socket.onopen = () => {
-        if (socket !== activeSocket) return;
-        connected = true;
-        sendHeartbeat();
-
-        $("connectionStatus").textContent = "Connected";
-
-        render();
-    };
-
-    socket.onmessage = e => {
-        if (socket !== activeSocket) return;
-        let m = JSON.parse(e.data);
-
-        if (m.type === "state") {
-            acceptRoomState(m.data);
-        } else if (m.type === "presence") {
-            applyPresence(m.presence);
-        } else if (m.type === "timer" && state && m.revision === state.room.revision) {
-            applyPresence(m.presence);
-            const wasStarting = startingAuction();
-            updateStartCountdown(m.start_remaining_ms);
-            if (wasStarting && !startingAuction()) render();
-            if (state.room.status === "live" && m.remaining != null) {
-                const remaining = Math.min(state.auction_remaining ?? m.remaining, m.remaining);
-                setCloudClock(remaining);
-                paintCloudTimer(remaining);
-            }
-        }
-    };
-
-    socket.onclose = e => {
-        if (socket !== activeSocket) return;
-        connected = false;
-
-        $("connectionStatus").textContent =
-            "Disconnected — reconnecting";
-
-        render();
-
-        if (leavingRoom) return;
-        if (e.code === 1008) {
-            exitRoom();
+function applyRoomMessage(message) {
+    if (message.type === "state" && message.data?.room?.code === roomCode) {
+        if (state?.room?.revision != null && message.data.room.revision < state.room.revision) return;
+        const first = !state;
+        if (first) previousPasses = new Set((message.data.items || []).flatMap(i =>
+            (i.passes || []).map(p => `${message.data.room.generation}:${message.data.room.round}:${i.id}:${p.player_id}`)));
+        noteRoomMessage();
+        acceptRoomState(message.data);
+    } else if (message.type === "timer" && state) {
+        if (message.revision !== state.room.revision) {
+            if (message.revision > state.room.revision) requestRoomSync();
             return;
         }
-
-        if (roomCode)
-            setTimeout(() => {
-                if (roomCode && !leavingRoom && (!socket || socket.readyState === WebSocket.CLOSED))
-                    connect();
-            }, 1800);
-    };
-}
-
-
-async function loadState() {
-    try {
-        const incoming = await api(`/api/rooms/${roomCode}`);
-        if (incoming.room.revision != null && state?.room?.code === roomCode &&
-            state.room.revision > incoming.room.revision) return;
-        state = incoming;
-        updateStartCountdown(incoming.start_remaining_ms);
-        if (state.room.revision != null && state.room.status === "live")
-            setCloudClock(state.auction_remaining);
-
-        previousPasses = new Set(
-            (state.items || []).flatMap(
-                i => (i.passes || []).map(
-                    p => `${state.room.generation}:${state.room.round}:${i.id}:${p.player_id}`
-                )
-            )
-        );
-
-        render();
-
-    } catch (e) {
-        if (e.status === 401 || e.status === 404) exitRoom();
-        else toast("Connection interrupted. Reconnecting…");
+        noteRoomMessage();
+        applyPresence(message.presence);
+        const wasStarting = startingAuction();
+        updateStartCountdown(Math.min(state.start_remaining_ms ?? message.start_remaining_ms, message.start_remaining_ms ?? 0));
+        if (wasStarting && !startingAuction()) render();
+        if (state.room.status === "live" && message.remaining != null) {
+            const remaining = Math.min(state.auction_remaining ?? message.remaining, message.remaining);
+            setCloudClock(remaining);
+            paintCloudTimer(remaining);
+        }
+    } else if (message.type === "presence" && state) {
+        // A presence packet is not proof that the auction state is current.
+        applyPresence(message.presence);
     }
 }
+function stopRoomSync() {
+    syncEpoch++;
+    clearTimeout(syncTimer);
+    syncTimer = null;
+    syncController?.abort();
+    syncController = null;
+    if (socket) { const old = socket; socket = null; old.close(); }
+    connected = false;
+    heartbeatBusy = false;
+    roomTransport = null;
+    lastRoomMessage = lastFullSync = lastHeartbeat = 0;
+    syncFailures = 0;
+    socketRetry = 0;
+}
+function startRoomSync() {
+    stopRoomSync();
+    setConnection(false);
+    requestRoomSync();
+}
+function requestRoomSync() {
+    if (!roomCode || leavingRoom || syncController || document.hidden) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncRoom, 0);
+}
+function connect() {
+    // Local Uvicorn supports the fast socket path; cloud uses short HTTP
+    // requests so a long-lived Function/socket cannot become a stale feed.
+    if (roomTransport !== "websocket" || socket || !roomCode || leavingRoom ||
+        performance.now() < socketRetry) return;
+    const proto = location.protocol === "https:" ? "wss" : "ws";
+    const activeSocket = new WebSocket(`${proto}://${location.host}/ws/${roomCode}?token=${encodeURIComponent(token)}&client=${encodeURIComponent(sessionClient)}`);
+    socket = activeSocket;
+    activeSocket.onopen = () => {
+        if (socket === activeSocket) requestRoomSync();
+    };
+    activeSocket.onmessage = event => {
+        if (socket !== activeSocket || leavingRoom) return;
+        try { applyRoomMessage(JSON.parse(event.data)); }
+        catch { requestRoomSync(); }
+    };
+    activeSocket.onclose = () => {
+        if (socket !== activeSocket) return;
+        socket = null;
+        socketRetry = performance.now() + 3000;
+        // The authenticated HTTP path decides whether a session ended.
+        requestRoomSync();
+    };
+    activeSocket.onerror = () => { if (socket === activeSocket) activeSocket.close(); };
+}
+async function syncRoom() {
+    if (!roomCode || !token || leavingRoom || syncController || document.hidden) return;
+    const code = roomCode, session = token, epoch = syncEpoch;
+    const controller = new AbortController();
+    syncController = controller;
+    const current = () => syncEpoch === epoch && roomCode === code && token === session;
+    const force = !state || !connected || performance.now() - lastFullSync > 15000;
+    const revision = force ? "" : `?revision=${encodeURIComponent(state.room.revision)}`;
+    try {
+        const {response, data} = await requestJSON(`/api/rooms/${code}/sync${revision}`, {
+            headers:{Authorization:`Bearer ${session}`}
+        }, 5000, controller);
+        if (!current() || leavingRoom) return;
+        if (response.status === 409 && data.detail === "This session is active on another screen.") { showSessionEnded(); return; }
+        if (response.status === 401 || response.status === 404) { exitRoom(); return; }
+        if (!response.ok) throw Error("Room synchronization failed");
+        if (data.type !== "state" && data.type !== "timer") throw Error("Invalid room update");
+        roomTransport = data.transport;
+        syncFailures = 0;
+        if (data.type === "state") lastFullSync = performance.now();
+        applyRoomMessage(data);
+        if (current()) connect();
+    } catch {
+        if (!current()) return;
+        syncFailures++;
+        if (!lastRoomMessage || performance.now() - lastRoomMessage >= 5000) setConnection(false);
+    } finally {
+        if (current()) {
+            syncController = null;
+            if (!leavingRoom && !document.hidden) {
+                const live = state?.room.status === "live";
+                // Short requests are serialized: never let overlapping polls
+                // accumulate. Back off on outages, then recover automatically.
+                const base = live ? (roomTransport === "websocket" ? 1800 : 800) : 2000;
+                const delay = syncFailures ? Math.min(6000, 1000 * 2 ** Math.min(syncFailures - 1, 3)) : base;
+                clearTimeout(syncTimer);
+                syncTimer = setTimeout(syncRoom, delay);
+                if (performance.now() - lastHeartbeat >= 8000 || !lastHeartbeat) sendHeartbeat();
+            }
+        }
+    }
+}
+setInterval(() => {
+    if (!roomCode || leavingRoom || document.hidden) return;
+    if (connected && performance.now() - lastRoomMessage >= 5000) {
+        setConnection(false);
+        // A silent local socket is retired even if the browser still says OPEN.
+        if (socket) { const old = socket; socket = null; old.close(); }
+        requestRoomSync();
+    }
+}, 500);
+function resumeRoomSync() {
+    if (!roomCode || leavingRoom || document.hidden) return;
+    lastFullSync = -Infinity;
+    if (performance.now() - lastRoomMessage >= 5000) setConnection(false);
+    requestRoomSync();
+    sendHeartbeat();
+}
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+        clearTimeout(syncTimer);
+        syncController?.abort();
+    } else resumeRoomSync();
+});
+window.addEventListener("online", resumeRoomSync);
+window.addEventListener("pageshow", resumeRoomSync);
+window.addEventListener("offline", () => { if (roomCode) setConnection(false); });
 
 
 function detectPasses() {
@@ -503,6 +668,46 @@ $("cancelDirectInvite").onclick = () => {
     $("directInvitePanel").classList.add("hidden");
     $("home").classList.remove("hidden");
 };
+let joinCheckTimer, joinCheckVersion = 0, verifiedJoinCode = "";
+function updateJoinButton() {
+    const verified = verifiedJoinCode && verifiedJoinCode === normalizeInviteCode($("joinCode").value);
+    const valid = !!verified && (!$("joinPassword").required || !!$("joinPassword").value);
+    $("joinSubmit").disabled = joinBusy || !valid;
+    $("joinSubmit").classList.toggle("join-verified", valid);
+}
+function checkJoinCode() {
+    clearTimeout(joinCheckTimer);
+    const version = ++joinCheckVersion;
+    verifiedJoinCode = "";
+    $("joinPassword").required = false;
+    $("joinError").textContent = "";
+    $("joinCode").removeAttribute("aria-invalid");
+    updateJoinButton();
+    const code = normalizeInviteCode($("joinCode").value);
+    if (!code || !profile || roomCode) return;
+    $("joinError").textContent = "Checking room…";
+    joinCheckTimer = setTimeout(async () => {
+        try {
+            const result = await api(`/api/rooms/${code}/availability`, {headers:profileHeaders()});
+            if (version !== joinCheckVersion || code !== normalizeInviteCode($("joinCode").value)) return;
+            if (result.available) {
+                verifiedJoinCode = code;
+                $("joinPassword").required = result.password_required;
+                $("joinError").textContent = result.password_required ? "Room found. Enter its password." : "Room found — ready to join.";
+            } else {
+                $("joinError").textContent = "Room is unavailable, full, or already started.";
+                $("joinCode").setAttribute("aria-invalid", "true");
+            }
+        } catch (error) {
+            if (version === joinCheckVersion) $("joinError").textContent = "Could not verify room. Edit the code to retry.";
+        } finally { if (version === joinCheckVersion) updateJoinButton(); }
+    }, 300);
+}
+$("joinCode").addEventListener("input", checkJoinCode);
+$("joinPassword").addEventListener("input", updateJoinButton);
+$("joinCode").addEventListener("focus", () => {
+    if (normalizeInviteCode($("joinCode").value) && !verifiedJoinCode) checkJoinCode();
+});
 $("joinForm").onsubmit = async e => {
     e.preventDefault();
     if (joinBusy) return;
@@ -517,8 +722,9 @@ $("joinForm").onsubmit = async e => {
         return;
     }
 
+    if (verifiedJoinCode !== code || ($("joinPassword").required && !$("joinPassword").value)) return;
     joinBusy = true;
-    $("joinSubmit").disabled = true;
+    updateJoinButton();
     try {
         let d = await api(
             `/api/rooms/${encodeURIComponent(code)}/join`,
@@ -539,10 +745,10 @@ $("joinForm").onsubmit = async e => {
 
     } catch (e) {
         $("joinError").textContent = e.message;
-        $("joinCode").setAttribute("aria-invalid", "true");
+        if (!/password/i.test(e.message)) { verifiedJoinCode = ""; $("joinCode").setAttribute("aria-invalid", "true"); }
     } finally {
         joinBusy = false;
-        $("joinSubmit").disabled = false;
+        updateJoinButton();
     }
 };
 
@@ -834,6 +1040,13 @@ function renderLiveVisual(room, item, me, passed, remaining, next) {
             ? `<img src="${esc(item.image_url)}" alt="" onerror="this.parentNode.textContent='🎁'">`
             : "🎁";
     }
+    if (liveVisual?.artKey !== artKey) {
+        $("mobileItemThumb").innerHTML = item.image_url
+            ? `<img src="${esc(item.image_url)}" alt="" onerror="this.parentNode.textContent='🎁'">`
+            : "🎁";
+        $("mobileItemName").textContent = item.name;
+    }
+    $("mobileCurrentItem").classList.remove("hidden");
     $("liveCategory").textContent = `${item.category} · FROM ${item.owner_name}`;
     $("liveName").textContent = item.name;
     $("liveDescription").textContent = item.description || "Who's taking this one home?";
@@ -905,6 +1118,7 @@ function render() {
     $("shareInvite").title = isLobby ? "Share a link to this room" : "New players can join only before the auction starts";
     const readiness = lobbyReadiness(r, state.players);
     $("game").classList.toggle("lobby-active", isLobby);
+    $("game").classList.toggle("results-active", r.status === "finished");
     $("lobbyPlayersBtn").classList.toggle("hidden", !isLobby);
     $("lobbyReadiness").classList.toggle("hidden", !isLobby);
     $("lobbyModeRow").classList.toggle("hidden", !isLobby);
@@ -947,6 +1161,9 @@ function render() {
     $("settingCoins").textContent = coins(r.starting_coins);
     $("settingIncrement").textContent = coins(r.bid_increment);
     $("settingDuration").textContent = r.duration + "s";
+    $("editRoomSettings").classList.toggle("hidden", !isLobby || r.host_id !== playerId);
+    $("editRoomSettings").disabled = !connected;
+    if (!isLobby && $("roomSettingsDialog").open) $("roomSettingsDialog").close();
 
     $("players").innerHTML = isLobby
         ? state.players.map(p => lobbyPlayerCard(p, r)).join("")
@@ -1102,6 +1319,7 @@ function render() {
         let item = state.items.find(i => i.status === "live");
 
         if (!item) {
+            $("mobileCurrentItem").classList.add("hidden");
             liveVisual = null;
             $("bidBtn").disabled = true;
             $("passBtn").disabled = true;
@@ -1327,7 +1545,10 @@ $("readyBtn").onclick = async () => {
 
 
 async function leaveCurrentRoom(message = "Leave this auction? Your existing bids and wins will be preserved.", ask = true) {
-    if (!roomCode || leavingRoom || (ask && !confirm(message))) return false;
+    if (!roomCode || leavingRoom) return false;
+    const code = roomCode, session = token;
+    if (ask && !(await confirmApp(message, "Leave room?", "Leave room", true))) return false;
+    if (code !== roomCode || session !== token || leavingRoom) return false;
     leavingRoom = true;
     try {
         await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
@@ -1336,6 +1557,7 @@ async function leaveCurrentRoom(message = "Leave this auction? Your existing bid
     } catch (e) {
         if (e.status === 401 || e.status === 404) { exitRoom(); return true; }
         leavingRoom = false;
+        requestRoomSync();
         toast(e.message);
         return false;
     }
@@ -1391,19 +1613,6 @@ $("exportBtn").onclick = () => {
 };
 
 
-try {
-    const saved = JSON.parse(
-        localStorage.getItem('bidmate_session')
-    );
-
-    if (saved?.token) {
-        welcomeOnResume = pendingInvite === saved.roomCode;
-        enterGame(saved.roomCode, saved.playerId, saved.token);
-    }
-
-} catch {}
-
-
 let mode = "guest",
     sound = localStorage.getItem("bidmate_sound") !== "off",
     audio = null,
@@ -1412,21 +1621,35 @@ let mode = "guest",
 
 
 function exitRoom() {
-    localStorage.removeItem("bidmate_session");
+    if (readStored(SCREEN_KEY) === sessionClient) localStorage.removeItem("bidmate_session");
+    try { sessionStorage.setItem("bidmate_session","null"); } catch {}
 
     roomCode = null;
-    if (socket) { const old = socket; socket = null; old.close(); }
+    stopRoomSync();
     navigationReloadHome();
 }
 
 
 function showProfile(p) {
-    profile = p;
+    if (p.room_session && !roomCode) {
+        const saved = p.room_session;
+        welcomeOnResume = pendingInvite === saved.roomCode;
+        enterGame(saved.roomCode, saved.playerId, saved.token);
+    }
+    const {room_session, ...account} = p;
+    profile = p = account;
+    sessionBlocked = false;
+    rememberScreen();
 
     localStorage.setItem(
         "bidmate_profile",
         JSON.stringify(p)
     );
+    try { sessionStorage.setItem("bidmate_profile",JSON.stringify(p)); } catch {}
+    if (!roomCode) {
+        localStorage.removeItem("bidmate_session");
+        try { sessionStorage.setItem("bidmate_session","null"); } catch {}
+    }
 
     $("authPanel").classList.add("hidden");
     $("profileBar").classList.remove("hidden");
@@ -1442,6 +1665,7 @@ function showProfile(p) {
         avatarMarkup(p.avatar) + " " + esc(profileText);
     $("menuProfile").innerHTML = $("profileLabel").innerHTML;
     syncNavigationMenu();
+    if (!roomCode) checkJoinCode();
 
     for (const id of ["createName", "joinName"]) {
         $(id).value = p.name;
@@ -1474,11 +1698,41 @@ function showProfile(p) {
 }
 
 
+$("sessionEndedClose").onclick = () => {
+    $("sessionEnded").close();
+    $("authError").textContent = "Sign in again if you want to use this screen.";
+};
+$("sessionEnded").addEventListener("cancel", event => event.preventDefault());
+$("editRoomSettings").onclick = () => {
+    if (!connected || state?.room.status !== "lobby" || state.room.host_id !== playerId) return;
+    $("settingsWallet").value = state.room.starting_coins;
+    $("settingsTimer").value = state.room.duration;
+    $("roomSettingsError").textContent = "";
+    $("roomSettingsDialog").showModal();
+};
+$("cancelRoomSettings").onclick = () => $("roomSettingsDialog").close();
+$("roomSettingsForm").onsubmit = async event => {
+    event.preventDefault();
+    const code = roomCode, generation = state?.room.generation;
+    if (!connected || state?.room.status !== "lobby" || state.room.host_id !== playerId) return;
+    $("saveRoomSettings").disabled = true;
+    try {
+        await api(`/api/rooms/${code}/settings`, {method:"PATCH", body:JSON.stringify({
+            starting_coins:Number($("settingsWallet").value),duration:Number($("settingsTimer").value),generation
+        })});
+        if (roomCode === code) {
+            $("roomSettingsDialog").close();
+            toast("Room settings updated. Everyone must confirm readiness again.");
+        }
+    } catch (error) { $("roomSettingsError").textContent = error.message; }
+    finally { $("saveRoomSettings").disabled = false; }
+};
+
 async function editOrganization() {
     if (roomCode || !profile)
         return;
 
-    const value = prompt(
+    const value = await promptApp(
         "Team / Organization Name (optional)",
         profile.organization || ""
     );
@@ -1589,11 +1843,14 @@ document.querySelectorAll('input[name="avatarChoice"]').forEach(choice => {
 });
 
 
+let authBusy = false;
 $("authForm").onsubmit = async e => {
     e.preventDefault();
-
+    if (authBusy) return;
+    authBusy = true;
+    $("authSubmit").disabled = true;
     try {
-        const p = await api(`/api/profile/${mode}`, {
+        const p = await withTakeover(`/api/profile/${mode}`, {
             method: "POST",
             body: JSON.stringify({
                 name: $("profileName").value,
@@ -1611,67 +1868,95 @@ $("authForm").onsubmit = async e => {
 
     } catch (e) {
         $("authError").textContent = e.message;
-    }
+    } finally { authBusy = false; $("authSubmit").disabled = false; }
 };
 
 
 $("logoutBtn").onclick = async () => {
-    if (!profile || leavingRoom || !confirm(roomCode ? "Leave this auction and sign out?" : "Sign out of Last Raise?")) return;
+    if (!profile || leavingRoom) return;
+    const code = roomCode, account = profile;
+    if (!(await confirmApp(roomCode ? "Leave this auction and sign out?" : "Sign out of Last Raise?", "Sign out?", "Sign out", true))) return;
+    if (leavingRoom || roomCode !== code || profile !== account) return;
     if (roomCode) {
         leavingRoom = true;
         try {
             await api(`/api/rooms/${roomCode}/leave`, {method:"POST"});
         } catch (e) {
-            if (e.status !== 401) { leavingRoom = false; toast(e.message); return; }
+            if (e.status !== 401) { leavingRoom = false; requestRoomSync(); toast(e.message); return; }
         }
     }
 
     try {
-        await fetch('/api/profile/logout', {
+        const result = await requestJSON('/api/profile/logout', {
             method: 'POST',
             headers: {
-                Authorization: `Bearer ${profile.token}`
+                Authorization: `Bearer ${account.token}`
             }
         });
+        if (!result.response.ok) { showSessionEnded(); return; }
+    } catch (error) { toast("Could not sign out. Please try again."); leavingRoom = false; return; }
 
-    } catch {}
-
-    localStorage.removeItem("bidmate_profile");
-
+    if (readStored(SCREEN_KEY) === sessionClient) localStorage.removeItem("bidmate_profile");
+    try { sessionStorage.setItem("bidmate_profile","null"); } catch {}
     exitRoom();
 };
 
 
+// Claim first, only then restore the UI. A duplicate must never appear as
+// a second interactive copy of the same auction player.
 (async () => {
+    const savedProfile = JSON.parse(readStored("bidmate_profile",sessionStorage) ?? readStored("bidmate_profile") ?? "null");
+    const savedRoom = JSON.parse(readStored("bidmate_session",sessionStorage) ?? (readStored("bidmate_profile",sessionStorage) === null ? readStored("bidmate_session") : null) ?? "null");
+    if (!savedProfile?.token && !savedRoom?.token) return;
+    restoringRoom = !!savedRoom?.token;
+    $("authPanel").classList.add("hidden");
     try {
-        const p = JSON.parse(
-            localStorage.getItem("bidmate_profile")
-        );
-
-        if (p) {
-            const r = await fetch('/api/profile', {
-                headers: {
-                    Authorization: `Bearer ${p.token}`
+        await sessionReady;
+        if (savedProfile?.token) {
+            const p = await withTakeover("/api/session/claim", {method:"POST",headers:{Authorization:`Bearer ${savedProfile.token}`}});
+            if (!p.room_session && savedRoom?.token) {
+                // Legacy room without an account association may still resume.
+                try {
+                    const restored = await withTakeover(`/api/rooms/${savedRoom.roomCode}/claim`, {method:"POST",headers:{Authorization:`Bearer ${savedRoom.token}`}});
+                    p.room_session = restored;
+                } catch (error) {
+                    if (error.status !== 401 && error.status !== 404) throw error;
+                    if (readStored(SCREEN_KEY) === sessionClient) localStorage.removeItem("bidmate_session");
+                    try { sessionStorage.setItem("bidmate_session","null"); } catch {}
                 }
-            });
-
-            if (r.ok)
-                showProfile(await r.json());
-            else
-                localStorage.removeItem("bidmate_profile");
+            }
+            showProfile(p);
+        } else {
+            const saved = await withTakeover(`/api/rooms/${savedRoom.roomCode}/claim`, {method:"POST",headers:{Authorization:`Bearer ${savedRoom.token}`}});
+            rememberScreen();
+            enterGame(saved.roomCode,saved.playerId,saved.token);
         }
+    } catch (error) {
+        $("authPanel").classList.remove("hidden");
+        $("authError").textContent = error.status === 401 ? "Sign in again to resume your account." : error.message;
+        // Do not erase credentials which another tab may still own.
+    } finally { restoringRoom = false; }
+})().catch(() => { $("authPanel").classList.remove("hidden"); });
 
+// Home/account pages have no room poll, so also detect a transferred login.
+async function checkProfileOwnership() {
+    if (!profile || roomCode || sessionBlocked || document.hidden) return;
+    const account = profile;
+    try {
+        const {response,data} = await requestJSON("/api/profile", {headers:{Authorization:`Bearer ${account.token}`}}, 5000);
+        if (profile !== account || roomCode) return;
+        if (response.status === 401 || (response.status === 409 && data.detail === "This session is active on another screen."))
+            showSessionEnded("Your session has ended or moved to another screen. Sign in to continue.");
     } catch {}
+}
+setInterval(checkProfileOwnership, 10000);
+document.addEventListener("visibilitychange", checkProfileOwnership);
 
-    if (roomCode)
-        $("authPanel").classList.add("hidden");
-})();
 
-
-async function control(action) {
+async function control(action, target = $("memberTarget").value) {
     try {
         await api(
-            `/api/rooms/${roomCode}/control/${action}?target=${encodeURIComponent($("memberTarget").value)}`,
+            `/api/rooms/${roomCode}/control/${action}?target=${encodeURIComponent(target)}`,
             {
                 method: "POST"
             }
@@ -1683,15 +1968,17 @@ async function control(action) {
 }
 
 
-$("transferBtn").onclick = () => {
-    if (confirm("Transfer host privileges?"))
-        control("transfer");
+$("transferBtn").onclick = async () => {
+    const code = roomCode, generation = state?.room?.generation, target = $("memberTarget").value;
+    if (await confirmApp("Transfer host privileges?", "Transfer host?", "Transfer") &&
+        code === roomCode && generation === state?.room?.generation && target) control("transfer", target);
 };
 
 
-$("removeBtn").onclick = () => {
-    if (confirm("Remove this player and their wishlist?"))
-        control("remove");
+$("removeBtn").onclick = async () => {
+    const code = roomCode, generation = state?.room?.generation, target = $("memberTarget").value;
+    if (await confirmApp("Remove this player and their wishlist?", "Remove player?", "Remove", true) &&
+        code === roomCode && generation === state?.room?.generation && target) control("remove", target);
 };
 
 
@@ -1702,10 +1989,11 @@ $("pauseBtn").onclick = () => control(
 $("endAuctionBtn").onclick = async () => {
     if (endingAuction || !connected || !state || state.room.host_id !== playerId ||
         !["live", "paused"].includes(state.room.status)) return;
-    if (!confirm("End this auction for everyone? The current eligible highest bidder wins, all remaining items become unsold, and everyone sees the results.")) return;
-
     const code = roomCode;
     const generation = state.room.generation;
+    if (!(await confirmApp("The current eligible highest bidder wins, all remaining items become unsold, and everyone sees the results.", "End auction for everyone?", "End auction", true))) return;
+    if (endingAuction || !connected || roomCode !== code || state?.room?.generation !== generation ||
+        state.room.host_id !== playerId || !["live","paused"].includes(state.room.status)) return;
     endingAuction = true;
     $("endAuctionBtn").disabled = true;
     try {
@@ -1906,7 +2194,7 @@ async function initGoogle() {
             callback: async response => {
                 try {
                     showProfile(
-                        await api("/api/auth/google", {
+                        await withTakeover("/api/auth/google", {
                             method: "POST",
                             body: JSON.stringify({
                                 credential: response.credential

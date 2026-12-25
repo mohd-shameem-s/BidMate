@@ -180,3 +180,11 @@ def init_postgres(url):
                 ALTER TABLE rooms ADD COLUMN IF NOT EXISTS reaction_events TEXT DEFAULT '[]';
                 INSERT INTO bidmate_schema(version) VALUES(4);
             """, prepare=False)
+
+        if not db.conn.execute("SELECT 1 FROM bidmate_schema WHERE version=5").fetchone():
+            db.conn.execute("""
+                ALTER TABLE accounts ADD COLUMN IF NOT EXISTS active_client TEXT NOT NULL DEFAULT '';
+                ALTER TABLE players ADD COLUMN IF NOT EXISTS active_client TEXT NOT NULL DEFAULT '';
+                CREATE INDEX IF NOT EXISTS players_account_idx ON players(account_id);
+                INSERT INTO bidmate_schema(version) VALUES(5);
+            """, prepare=False)

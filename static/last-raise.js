@@ -114,3 +114,41 @@ function setHomePanel(panel) {
     if (matchMedia("(max-width: 720px)").matches)
         $(panel === "join" ? "join-room" : "create-room").scrollTop = 0;
 }
+
+// Application-owned, asynchronous confirmations (no blocking browser dialogs).
+function askAppDialog({title = "Confirm action", message, action = "Confirm", danger = false, input = null}) {
+    const dialog = $("appDialog");
+    if (dialog.open) return Promise.resolve(input === null ? false : null);
+    $("appDialogTitle").textContent = title;
+    $("appDialogMessage").textContent = message;
+    const field = $("appDialogInput");
+    $("appDialogInputLabel").classList.toggle("hidden", input === null);
+    field.value = input ?? "";
+    const confirmButton = $("appDialogConfirm");
+    confirmButton.textContent = action;
+    confirmButton.classList.toggle("danger", danger);
+    return new Promise(resolve => {
+        let result = input === null ? false : null;
+        const finish = () => {
+            confirmButton.onclick = null;
+            $("appDialogCancel").onclick = null;
+            field.onkeydown = null;
+            resolve(result);
+        };
+        dialog.addEventListener("close", finish, {once:true});
+        confirmButton.onclick = () => { result = input === null ? true : field.value; dialog.close(); };
+        $("appDialogCancel").onclick = () => dialog.close();
+        field.onkeydown = event => {
+            if (event.key === "Enter" && input !== null) { event.preventDefault(); confirmButton.click(); }
+        };
+        dialog.showModal();
+        if (input === null) $("appDialogCancel").focus();
+        else { field.focus(); field.select(); }
+    });
+}
+function confirmApp(message, title, action = "Confirm", danger = false) {
+    return askAppDialog({title, message, action, danger});
+}
+function promptApp(message, initial) {
+    return askAppDialog({title:"Edit team name", message, action:"Save", input:initial});
+}

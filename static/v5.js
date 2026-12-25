@@ -102,6 +102,7 @@ $('closeDashboard').onclick = () =>
 
 
 let rematchBusy = false, rematchNoticeScope = "";
+let departureScope = "", knownMembers = new Map();
 async function rematchAction(path, params = "") {
     if (rematchBusy || !state) return;
     rematchBusy = true;
@@ -118,8 +119,10 @@ async function rematchAction(path, params = "") {
 $('rematchRequest').onclick = () => rematchAction("/request");
 $('rematchAccept').onclick = () => rematchAction("/respond", "&accept=true");
 $('rematchDecline').onclick = () => rematchAction("/respond", "&accept=false");
-$('rematchBtn').onclick = () => {
-    if (confirm("Start with confirmed online players only? Other members will leave the room and their wishlist entries will not carry over.")) rematchAction("");
+$('rematchBtn').onclick = async () => {
+    const code = roomCode, generation = state?.room?.generation;
+    if (await confirmApp("Other members will leave the room and their wishlist entries will not carry over.", "Start with confirmed players?", "Start rematch") &&
+        code === roomCode && generation === state?.room?.generation && state.room.status === "finished") rematchAction("");
 };
 
 function renderRematch() {
@@ -130,11 +133,20 @@ function renderRematch() {
     const scope = `${roomCode}:${r.generation}`;
     const requestedBy = state.players.find(p => p.id === r.rematch_requester);
     $("rematchNoticeText").textContent = (requestedBy?.name || "A player") + " invited you to another auction.";
-    const pending = open && me.rematch_response === "pending";
+    const online = state.players.filter(p => p.presence === "online");
+    const eligible = online.length >= 2;
+    if (departureScope !== scope) { departureScope = scope; knownMembers = new Map(); }
+    const newlyLeft = state.players.filter(p => p.presence === "left" && knownMembers.has(p.id) && knownMembers.get(p.id) !== "left");
+    for (const p of state.players) knownMembers.set(p.id, p.presence);
+    if (newlyLeft.length) toast(newlyLeft.map(p => p.name).join(", ") + " left the room. " + (eligible ? "Remaining players can rematch." : "At least two online players are needed to rematch."));
+    const departed = state.players.filter(p => p.presence === "left");
+    $("rematchDeparture").classList.toggle("hidden", !departed.length);
+    $("rematchDeparture").textContent = departed.length ? departed.map(p => p.name).join(", ") + " left the room and cannot join this rematch." : "";
+    const pending = open && eligible && me.rematch_response === "pending";
     showRequestDialog("rematchNotice", pending);
     $("popupAccept").disabled = $("popupDecline").disabled = rematchBusy || !connected;
     const confirmed = state.players.filter(p => p.presence === "online" && p.rematch_response === "accepted");
-    $('rematchHint').textContent = !open
+    $('rematchHint').textContent = !eligible ? "At least two online players are needed for a rematch. Your results are saved." : !open
         ? "Anyone can invite the room to play again. The host starts with confirmed online players."
         : `${confirmed.length} confirmed online · At least two including the host are required.`;
     $('rematchMembers').innerHTML = state.players.map(p => {
@@ -144,7 +156,7 @@ function renderRematch() {
     const controls = {rematchRequest:!open, rematchAccept:open && me.rematch_response !== "accepted", rematchDecline:open && me.rematch_response !== "declined", rematchBtn:host && open};
     for (const [id, visible] of Object.entries(controls)) {
         $(id).classList.toggle("hidden", !visible);
-        $(id).disabled = rematchBusy || !connected || (id === "rematchBtn" && (confirmed.length < 2 || !confirmed.some(p => p.id === playerId)));
+        $(id).disabled = rematchBusy || !connected || !eligible || (id === "rematchBtn" && (confirmed.length < 2 || !confirmed.some(p => p.id === playerId)));
     }
 }
 

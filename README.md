@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="static/favicon.png" alt="Last Raise Logo" width="96">
+<img src="static/favicon.png" alt="Last Raise logo" width="96">
 
 # Last Raise
 
@@ -8,17 +8,16 @@
 
 **One More Bid. One More Chance.**
 
-![Version](https://img.shields.io/badge/Version-1.2.0-7658EE?style=flat-square)
+![Source version](https://img.shields.io/badge/Version-1.2.1-7658EE?style=flat-square)
 ![Python](https://img.shields.io/badge/Python-3776AB?style=flat-square&logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?style=flat-square&logo=postgresql&logoColor=white)
 ![Vercel](https://img.shields.io/badge/Vercel-000000?style=flat-square&logo=vercel&logoColor=white)
 ![Neon](https://img.shields.io/badge/Neon-00E599?style=flat-square)
-![Tests](https://img.shields.io/badge/Tests-24%20Passed-brightgreen?style=flat-square)
+![Local Python tests](https://img.shields.io/badge/pytest-29%20passed-brightgreen?style=flat-square)
 
-A lightweight, real-time multiplayer virtual auction game built for
-friends, strategy and friendly competition.
+A lightweight, real-time multiplayer virtual auction game built for friends, strategy and friendly competition.
 
 [![Play Last Raise](https://img.shields.io/badge/PLAY_LAST_RAISE-7658EE?style=for-the-badge&logo=googlechrome&logoColor=white)](https://last-raise.vercel.app)
 [![GitHub Releases](https://img.shields.io/badge/RELEASES-24292E?style=for-the-badge&logo=github&logoColor=white)](https://github.com/mohd-shameem-s/Last-Raise/releases)
@@ -31,511 +30,232 @@ friends, strategy and friendly competition.
 
 ## About Last Raise
 
-Last Raise brings the excitement of live auctions into a competitive
-multiplayer gaming experience. Create private rooms, invite friends,
-build wishlists, manage virtual budgets and compete for the winning bid.
+Last Raise began with an Instagram reel about an auction game. I shared it with a close friend, and we started bidding against each other in chat. That game, along with the strategy of the IPL mini auction, inspired me to build an arena where friends could play together.
 
-The idea originated from playing friendly auction games with friends
-after discovering an Instagram reel, further inspired by the excitement
-and strategy of the IPL 2026 mini auction.
-
-Last Raise combines strategy, competition, entertainment and social
-interaction in a lightweight application designed for both desktop
-and mobile devices.
-
-Every bid is a decision. Every auction is a new challenge.
-
----
+Create a private room, add items to a shared wishlist and decide how much of your virtual wallet each item is worth. Play on desktop or mobile.
 
 ## Key Features
 
-| Feature | Description |
+| Area | What players can do |
 | --- | --- |
-| Multiplayer | Real-time auctions for 2–8 players |
-| Private Rooms | Invitation codes, shareable links and optional passwords |
-| Auction Modes | Classic, Rapid, IPL-style and Custom |
-| Virtual Wallets | Configurable budgets, currencies and bidding increments |
-| Fair Bidding | Server-side bid, wallet and auction rule validation |
-| Shared Wishlist | Item management, categories, images and duplicate prevention |
-| Player Readiness | Readiness confirmations and interactive reminders |
-| Host Controls | Member management, pause, resume and early auction termination |
-| Player Presence | Online, reconnecting, offline and left indicators |
-| Authentication | Guest access, registration, login and optional Google Sign-In |
-| Personalization | Eight illustrated avatars, team names, logos and colours |
-| Live Chat | Communication between room participants |
-| Emoji Reactions | Six floating reactions shared with players in real time |
-| Countdown | Animated five-second pre-auction countdown |
-| Audio Experience | Five sound themes, previews and volume controls |
-| Results | Purchase comparison, spending statistics and CSV export |
-| Auction History | Persistent records of previous auctions |
-| Rematch | Host-initiated and player-initiated rematch requests |
-| Appearance | Light and dark themes with saved preferences |
-| Responsive UI | Optimized desktop and mobile layouts |
-| PWA | Installable application on supported devices |
-| Cloud Storage | Neon PostgreSQL with local SQLite support |
-
----
+| Rooms & players | Run live auctions for 2–8 players. Invite friends by code or link, set an optional room password and see who is online, reconnecting, offline or has left. |
+| Modes & bidding | Play Classic, Rapid, IPL-style or Custom. Choose a budget, currency and bid increment. The server validates bids, balances and auction rules. |
+| Wishlist & host controls | Manage items with categories, images and duplicate prevention. Confirm readiness, send reminders and start a five-second animated countdown. Hosts manage members, pause, resume or end the auction early. |
+| Accounts & appearance | Join as a guest, register, log in or use optional Google Sign-In. Choose from eight illustrated avatars, set team names, logos and colours, and save a light or dark theme. |
+| Chat & sound | Use room chat and six shared floating emoji reactions. Preview five sound themes and adjust the volume. |
+| Results & rematches | Compare purchases and spending, export results to CSV and revisit auction history. Hosts and players can request a rematch. |
+| Devices & storage | Play on desktop or mobile and install the PWA on supported devices. Neon PostgreSQL provides cloud storage, with SQLite available locally. |
 
 ## Game Experience
 
-Last Raise includes several interactive features designed to make
-every auction engaging:
-
-- Cinematic gavel-strike introduction with an animated logo reveal.
-- Startup animation replay after reopening following 15 minutes
-  of inactivity.
-- Synchronized countdown with an animated hourglass.
-- Floating multiplayer emoji reactions.
-- Interactive readiness reminders and rematch invitations.
-- Smooth animated side navigation.
-- Compact mobile room controls.
-- Simplified invitation sharing.
-- Customizable sound themes and haptic feedback.
-- Accessible navigation and reduced-motion support.
-
-The interface uses native CSS and JavaScript without requiring a
-heavyweight frontend framework.
-
----
+- A four-second gavel strike and logo reveal play before authentication appears. The intro can replay when the app reopens after 15 minutes of inactivity.
+- An animated hourglass counts down to the first bid. On mobile, the Players and Activity tabs keep the current item name and thumbnail beside the bid controls.
+- The lobby groups Copy code, Share invite link, Players & controls and Leave room in that order. The results view keeps its three room actions on one mobile row.
+- In-app dialogs handle readiness reminders, rematch requests and session transfers. The navigation drawer, invitation sharing, sound previews and optional haptics are available alongside reduced-motion support.
 
 ## Application Screenshots
 
-Explore the Last Raise gaming experience, from entering the application
-and creating a private room to competing in real-time multiplayer auctions.
+**Authentication** — Guest access, registration, sign-in and avatar selection.
 
-### Authentication
+![Last Raise authentication screen](docs/screenshots/01-authentication.png)
 
-A welcoming interface with guest access, account registration,
-login and illustrated avatar selection.
+**Home** — Create or join a room and choose auction settings.
 
-<div align="center">
-    <img src="docs/screenshots/01-authentication.png"
-         alt="Last Raise Authentication Screen"
-         width="100%">
-</div>
+![Last Raise home screen](docs/screenshots/02-home.png)
 
-### Home Screen
+**Auction lobby** — Build the wishlist, manage participants and confirm readiness.
 
-A compact and responsive dashboard to create private auctions,
-join friends, configure game settings and explore auction modes.
+![Last Raise auction lobby](docs/screenshots/03-lobby.png)
 
-<div align="center">
-    <img src="docs/screenshots/02-home.png"
-         alt="Last Raise Home Screen"
-         width="100%">
-</div>
+**Live auction arena** — Follow the current bid, wallet, countdown, room chat and reactions.
 
-### Auction Lobby
-
-Build a shared wishlist, manage room participants, configure
-auction settings and confirm player readiness before gameplay.
-
-<div align="center">
-    <img src="docs/screenshots/03-lobby.png"
-         alt="Last Raise Multiplayer Auction Lobby"
-         width="100%">
-</div>
-
-### Live Auction Arena
-
-Compete in real-time auctions using virtual wallets, synchronized
-countdowns, interactive bidding controls, live chat and player reactions.
-
-<div align="center">
-    <img src="docs/screenshots/04-live-auction.png"
-         alt="Last Raise Live Auction Arena"
-         width="100%">
-</div>
-
----
+![Last Raise live auction arena](docs/screenshots/04-live-auction.png)
 
 ## Auction Modes
 
-| Mode | Default Timer | Experience |
+| Mode | Default timer | Experience |
 | --- | --- | --- |
-| Classic | 15 seconds | Traditional auction experience |
-| Rapid | 8 seconds | Fast-paced competitive bidding |
+| Classic | 15 seconds | Traditional bidding |
+| Rapid | 8 seconds | Fast-paced bidding |
 | IPL-style | 30 seconds | Cricket-inspired auctions |
-| Custom | 5–60 seconds | Fully configurable auction settings |
+| Custom | 5–60 seconds | Configurable auction settings |
 
-All auction modes use individual virtual wallets.
-
-IPL-style auctions offer cricket-inspired bidding without mandatory
-squad quota enforcement.
-
----
+All modes use individual virtual wallets. IPL-style play does not enforce squad quotas.
 
 ## How to Play
 
-1. Continue as a guest, sign in or create an account.
-2. Create a private room or join using an invitation code or link.
-3. Configure your auction mode, budget and bidding settings.
-4. Add items to the shared wishlist.
-5. All participating players, including the host, confirm readiness.
-6. Let the host start the auction.
-7. Wait for the five-second countdown.
-8. Place bids, pass on items and manage your virtual wallet.
-9. React and communicate with friends during gameplay.
-10. Review the results, return home or request a rematch.
+1. Continue as a guest, sign in or register.
+2. Create a room with your preferred mode, budget and bidding settings, or join by code or invitation link.
+3. Add items to the shared wishlist. Everyone, including the host, confirms readiness.
+4. The host starts the auction. After the five-second countdown, bid or pass while managing your wallet. Chat and react as the auction plays out.
+5. Review purchases and balances, export the CSV, return home or request a rematch.
 
 ### Auction Rules
 
-- A minimum of two available players and one item is required.
-- All participating players must confirm readiness.
-- Players cannot bid beyond their virtual wallet balance.
-- Accepted bids reset the countdown unless the item is sold immediately.
-- The highest bidder cannot pass or bid again until outbid.
-- Passing applies only to the current item and round.
-- Unsold items receive a second auction opportunity.
-- Wallet balances carry over between auction rounds.
-- Host-specific actions require server-side authorization.
-
----
+- Starting requires at least two available players, one item and readiness from all participants.
+- In the lobby, the host can edit the starting budget and timer. A settings change resets readiness so players can review the new terms.
+- Bids must meet the minimum and increment and fit the player's balance. Accepted bids reset the item timer unless the item sells immediately.
+- The highest bidder must wait until outbid before bidding again or passing. A pass applies to the current item and round.
+- Unsold items get a second opportunity. Wallet balances carry over between rounds.
+- The server enforces host permissions. A rematch needs at least two eligible online players. The host starts with confirmed participants.
 
 ## Sound Themes
 
-Last Raise includes five customizable audio experiences.
-
-| Sound Theme | Style |
+| Theme | Style |
 | --- | --- |
 | Neon Pulse | Modern electronic feedback |
 | Cyber Arena | Futuristic competitive sounds |
-| Royal Auction | Premium and refined auction effects |
-| Arcade Rush | Energetic arcade-style feedback |
-| Zen Flow | Soft and minimal notifications |
+| Royal Auction | Refined auction effects |
+| Arcade Rush | Energetic arcade feedback |
+| Zen Flow | Soft, minimal notifications |
 
-Players can customize sound preferences through:
-
-- Global sound toggle.
-- Master volume control.
-- Individual audio categories.
-- Interactive sound previews.
-- Auction and countdown notifications.
-- Victory and connection alerts.
-- Mobile vibration on supported devices.
-
-Audio playback and vibration depend on browser and device support.
-
----
+Toggle sound globally, adjust master volume or preview individual sound categories. Events include auction and countdown cues, victories and connection alerts. Playback and mobile vibration depend on browser and device support.
 
 ## Technology Stack
 
 | Layer | Technologies |
 | --- | --- |
-| Frontend | HTML5, CSS3, Vanilla JavaScript |
-| Backend | Python, FastAPI, Pydantic |
-| Application Server | Uvicorn |
-| Production Database | Neon PostgreSQL |
-| Local Database | SQLite |
-| Database Driver | Psycopg |
-| Live Synchronization | REST API, WebSockets and cloud snapshots |
-| Authentication | Bearer Tokens, Google OAuth |
-| Audio | Web Audio API |
-| Mobile Experience | Progressive Web App |
-| Testing | pytest, HTTPX, Node.js, Playwright |
-| Containerization | Docker, Docker Compose |
-| Reverse Proxy | Caddy |
-| Version Control | Git, GitHub |
-| CI/CD | GitHub Actions, Vercel |
-| Cloud Hosting | Vercel |
-
----
+| Browser app | HTML5, CSS3, vanilla JavaScript, Web Audio API and installable Progressive Web App (PWA) |
+| API & authentication | Python, FastAPI, Pydantic and Uvicorn. Bearer sessions and optional Google OAuth |
+| Data & live updates | Neon PostgreSQL with Psycopg in production, SQLite locally. REST API, WebSockets and cloud snapshots |
+| Testing | pytest and HTTPX for Python, Node.js for JavaScript checks, Playwright for browser tests |
+| Delivery & hosting | Git and GitHub for version control, GitHub Actions for CI and Vercel for deployment and hosting. Docker, Docker Compose and Caddy for self-hosting |
 
 ## Application Architecture
 
 ```mermaid
 flowchart TD
-    A["Desktop Browser"] --> C["Last Raise Frontend"]
-    B["Mobile Browser / PWA"] --> C
-
-    C <-->|REST API / Live Updates| D["FastAPI Backend"]
-
+    A["Desktop browser"] --> C["Last Raise frontend"]
+    B["Mobile browser or PWA"] --> C
+    C <-->|REST API and live updates| D["FastAPI backend"]
     D --> E["Authentication"]
-    D --> F["Auction Engine"]
-    D --> G["Room Management"]
-    D --> H["Database Layer"]
-
-    H --> I["Neon PostgreSQL - Production"]
-    H --> J["SQLite - Local Development"]
-
-    K["GitHub Repository"] --> L["Vercel Deployment"]
+    D --> F["Auction engine"]
+    D --> G["Room management"]
+    D --> H["Database layer"]
+    H --> I["Neon PostgreSQL in production"]
+    H --> J["SQLite for local development"]
+    K["GitHub repository"] --> L["Vercel deployment"]
     L --> D
 ```
 
----
-
 ## Performance and Accessibility
 
-Last Raise is designed to provide responsive gameplay while minimizing
-unnecessary resource usage.
+The frontend uses native CSS animations, lightweight images, browser-generated audio and a compressed startup sound. Countdown and reaction rendering limit repeated updates. Timed HTTP synchronization lets a player recover missed bids or pause events, and clients discard stale responses. The backend uses connection pooling, optimized database queries and concurrent bidding checks.
 
-- Lightweight frontend without large JavaScript frameworks.
-- Native CSS animations and micro-interactions.
-- Efficient countdown and emoji reaction rendering.
-- PostgreSQL connection pooling.
-- Optimized database operations.
-- Concurrent bidding protection.
-- Lightweight image assets.
-- Browser-based audio with a compressed startup sound.
-- Responsive desktop and mobile layouts.
-- Reduced-motion accessibility support.
-- Saved appearance and sound preferences.
-
-Scrolling remains available where necessary for smaller screens,
-keyboard input and accessibility.
-
-Cloud latency, hosting limits and database wake-up times may affect
-application responsiveness.
-
----
+Desktop and mobile layouts support reduced motion, saved appearance and audio preferences, and scrolling where needed for zoom, keyboard input or smaller screens. Cloud latency, hosting limits and database wake-up time can affect responsiveness.
 
 ## Getting Started
 
-### Prerequisites
-
-- Python 3.10 or later.
-- Git.
-- Modern web browser.
-- Node.js for build and JavaScript checks.
-- Docker (optional).
-
-### 1. Clone the Repository
+Use Python 3.10+, Git and a modern browser. Node.js is needed for the build and JavaScript checks. Docker is optional.
 
 ```bash
 git clone https://github.com/mohd-shameem-s/Last-Raise.git
 cd Last-Raise
-```
-
-### 2. Create a Virtual Environment
-
-```bash
 python -m venv .venv
 ```
 
-Windows PowerShell:
+Activate the environment in Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-Linux/macOS:
+On Linux or macOS:
 
 ```bash
 source .venv/bin/activate
 ```
 
-### 3. Install Dependencies
+Install dependencies and start the server:
 
 ```bash
 python -m pip install -r requirements.txt
-```
-
-### 4. Start the Application
-
-```bash
 python -m uvicorn main:app --host 127.0.0.1 --port 8000
 ```
 
-### 5. Open in Your Browser
-
-Visit [http://localhost:8000](http://localhost:8000).
-
-SQLite is used for local development when a PostgreSQL connection
-is not configured.
+Open [localhost:8000](http://localhost:8000). Local development uses SQLite when PostgreSQL is unconfigured.
 
 ### Local Network Play
 
-Players connected to the same trusted Wi-Fi network can join using
-the host computer's local IP address.
-
-Start the server using:
+On a trusted Wi-Fi network, run the command below and share the host computer's local IP address and port 8000 with the other players. Keep the development server on the local network.
 
 ```bash
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-Do not expose the local development server directly to the
-public internet.
-
----
-
 ## Cloud Deployment
 
-| Resource | Information |
-| --- | --- |
-| Live Application | [Play Last Raise](https://last-raise.vercel.app) |
-| Source Repository | [GitHub](https://github.com/mohd-shameem-s/Last-Raise) |
-| Health Endpoint | [Application Health](https://last-raise.vercel.app/healthz) |
-| Cloud Hosting | Vercel |
-| Production Database | Neon PostgreSQL |
-| Production Branch | main |
-| Public Access | HTTPS |
-| Releases | [GitHub Releases](https://github.com/mohd-shameem-s/Last-Raise/releases) |
+The public app uses Vercel, HTTPS and Neon PostgreSQL, with `main` as the production branch. Set environment variables privately using `.env.example` and the deployment guide. Optional Google Sign-In requires a Web OAuth client with the correct authorized origins. Keep credentials, session secrets and local databases out of Git.
 
-The production environment uses Vercel and Neon PostgreSQL for
-application hosting and persistent cloud storage.
-
-Configure deployment environment variables privately using
-the example environment file and deployment documentation.
-
-Optional Google authentication requires a configured Web OAuth
-client and authorized application origins.
-
-Never commit actual environment files, database credentials,
-session secrets or local database files to GitHub.
-
-For optional Docker hosting, refer to the deployment guide.
-
----
+[Live application](https://last-raise.vercel.app) · [Production health and version](https://last-raise.vercel.app/healthz) · [Source repository](https://github.com/mohd-shameem-s/Last-Raise) · [Releases](https://github.com/mohd-shameem-s/Last-Raise/releases)
 
 ## Install Last Raise as an App
 
-Last Raise can be installed as a Progressive Web App on
-compatible browsers and devices.
+- **Android:** Open the game in Chrome and choose **Install app** or **Add to Home screen** when available.
+- **Desktop:** Use the install option in a compatible browser.
+- **iOS:** Open the game in Safari and choose **Share → Add to Home Screen**.
 
-### Android
-
-Open Last Raise in Chrome and select **Install app** or
-**Add to Home screen** when available.
-
-### Desktop
-
-Open Last Raise in a compatible browser and select the available
-application installation option.
-
-### iOS
-
-Open Last Raise in Safari, use the **Share** menu and select
-**Add to Home Screen**.
-
-Live multiplayer gameplay requires an active server connection.
-
----
+Live multiplayer requires an active server connection.
 
 ## Testing
 
-Install development dependencies:
-
 ```bash
 python -m pip install -r requirements-dev.txt
-```
-
-### Application Build
-
-```bash
 npm run build
-```
-
-### Backend Testing
-
-```bash
 python -m pytest -q
+python -m py_compile main.py security.py cloud_db.py
 ```
 
-### JavaScript Testing
+To run individual JavaScript checks:
 
 ```bash
 node tests/audio.test.cjs
 node tests/audio_preview.test.cjs
 node tests/navigation.test.cjs
 node tests/layout_refinement.test.cjs
+node tests/sync_recovery.test.cjs
+node tests/session_lobby.test.cjs
 ```
 
-### Integration Testing
-
-Start a disposable local server before running:
+With a disposable local server running, use the integration checks below. They create synthetic players and rooms. Use a disposable database or a dedicated test database branch.
 
 ```bash
+python scripts/smoke_sync.py http://127.0.0.1:8000
 python scripts/smoke_cloud.py http://127.0.0.1:8000
 python scripts/smoke_concurrency.py http://127.0.0.1:8000
 python scripts/smoke_presence.py http://127.0.0.1:8000
 ```
 
-Optional browser automation tests require Playwright and a compatible
-Chromium browser:
+Optional browser checks require Playwright and a compatible Chromium browser:
 
 ```bash
 python scripts/smoke_navigation.py http://127.0.0.1:8000
 python scripts/smoke_last_raise.py http://127.0.0.1:8000
 ```
 
-Integration tests create synthetic data. Use a disposable database
-or dedicated test database branch.
+### Local v1.2.1 Validation
 
-### Validation Status
-
-| Validation | Result |
+| Check | Result |
 | --- | --- |
-| Backend Tests | 24/24 Passed |
-| Application Build | Passed |
-| Python Syntax | Passed |
-| JavaScript Syntax | Passed |
-| Audio Event Routing | Passed |
-| Sound Preview Tests | Passed |
-| Navigation Tests | Passed |
-| Mobile Layout Checks | Passed |
-| Intro Animation Replay Logic | Passed |
-| Multiplayer Reaction Snapshot Handling | Passed |
-| PWA Manifest Validation | Passed |
-| Local Health Endpoint | v1.2.0 Verified |
-| Git Diff Validation | Passed |
-
-The backend test suite completed with one non-blocking dependency
-deprecation warning.
-
----
+| Python tests | 29 passed, with one Starlette/AnyIO deprecation warning |
+| Build and JavaScript checks | Passed, including audio routing and previews, navigation, layout, intro replay, session transfer and synchronization recovery |
+| Python compilation and Git whitespace check | Passed |
+| Local health endpoint | Returned `ok` and version `1.2.1` |
+| Synchronization smoke test | Passed countdown, missed bid recovery, pause/resume, reactions, settlement, matching balances and invalid-session rejection |
+| Multiplayer gameplay | Manually played and verified locally |
 
 ## Project Structure
 
 ```text
 Last-Raise/
-├── .github/
-│   └── workflows/
-│       └── ci.yml
-│
+├── .github/workflows/ci.yml
 ├── docs/
-│   ├── guides/
-│   │   ├── DEPLOYMENT.md
-│   │   ├── NEON_SETUP.md
-│   │   ├── PERFORMANCE.md
-│   │   └── RELEASE_CHECKLIST.md
-│   ├── releases/
-│   └── screenshots/
-│       ├── 01-authentication.png
-│       ├── 02-home.png
-│       ├── 03-lobby.png
-│       └── 04-live-auction.png
-│
-├── scripts/
-│   ├── build.py
-│   ├── smoke_cloud.py
-│   ├── smoke_concurrency.py
-│   ├── smoke_navigation.py
-│   ├── smoke_presence.py
-│   ├── smoke_last_raise.py
-│   └── update_icons.py
-│
-├── static/
-│   ├── avatars/
-│   ├── index.html
-│   ├── style.css
-│   ├── ui.css
-│   ├── arena.css
-│   ├── navigation.css
-│   ├── last-raise.css
-│   ├── app.js
-│   ├── audio.js
-│   ├── navigation.js
-│   ├── password.js
-│   ├── v5.js
-│   ├── last-raise.js
-│   ├── last-raise-init.js
-│   ├── last-raise-intro.mp3
-│   ├── manifest.json
-│   ├── sw.js
-│   └── favicon.png
-│
-├── tests/
+│   ├── guides/           # Deployment, Neon, performance and release checklist
+│   ├── releases/        # Version-specific changes
+│   └── screenshots/     # Authentication, home, lobby and live arena
+├── scripts/             # Build, smoke tests and icon generation
+├── static/              # HTML, CSS, JavaScript, avatars, icons, audio and PWA files
+├── tests/               # Python and JavaScript tests
 ├── main.py
 ├── security.py
 ├── cloud_db.py
@@ -553,123 +273,50 @@ Last-Raise/
 └── README.md
 ```
 
-The structure highlights the main application components, testing
-resources and organized documentation.
-
----
-
 ## Documentation
 
-| Document | Description |
-| --- | --- |
-| [Deployment Guide](docs/guides/DEPLOYMENT.md) | Cloud and self-hosted deployment |
-| [Neon Setup](docs/guides/NEON_SETUP.md) | PostgreSQL database configuration |
-| [Performance Guide](docs/guides/PERFORMANCE.md) | Performance and resource optimization |
-| [Release Checklist](docs/guides/RELEASE_CHECKLIST.md) | Release preparation and validation |
-| [Layout Refinement](docs/releases/LAYOUT_REFINEMENT.md) | Desktop and mobile interface improvements |
-
----
+- [Deployment guide](docs/guides/DEPLOYMENT.md) and [Neon setup](docs/guides/NEON_SETUP.md)
+- [Performance guide](docs/guides/PERFORMANCE.md) and [release checklist](docs/guides/RELEASE_CHECKLIST.md)
+- [Desktop and mobile layouts](docs/releases/LAYOUT_REFINEMENT.md)
+- [v1.2.1 stability update](docs/releases/STABILITY_UPDATE.md) and [session and multiplayer update](docs/releases/SESSION_AND_MULTIPLAYER_UPDATE.md)
 
 ## Security
 
-Last Raise incorporates application-level security measures including:
-
-- Password hashing and expiring session tokens.
-- Password-protected private rooms.
-- Server-side input and bidding validation.
-- Host permission enforcement.
-- Virtual wallet protection.
-- Authentication and origin checks.
-- Basic rate limiting.
-- Security response headers.
-- Private environment variable configuration.
-
-HTTPS is required for public deployment.
-
-Independent security auditing and large-scale load testing remain
-future improvements.
-
----
+Last Raise uses password hashing, expiring session tokens, optional room passwords, origin checks, security response headers and basic rate limiting. The server validates input, bids, wallet balances and host permissions. Public deployments require HTTPS and private environment configuration. Independent security auditing and large-scale load testing remain future work.
 
 ## Current Limitations
 
-- Live multiplayer gameplay requires an active server connection.
-- Cloud database wake-up times may affect initial responsiveness.
-- Hosting providers impose usage and resource limits.
-- Audio, vibration and installation behavior vary between devices.
-- Google Sign-In requires external OAuth configuration.
-- Automatic host replacement and cross-device recovery can be improved.
-
----
+Multiplayer requires a server connection. Database wake-up times and hosting limits can affect response times. Audio, vibration and PWA installation vary by device. Google Sign-In needs external configuration. Automatic host replacement and cross-device recovery remain areas for improvement.
 
 ## Future Roadmap
 
-- [ ] Spectator mode
-- [ ] Automatic bidding
-- [ ] Mystery auctions
-- [ ] Shared-wallet auctions
-- [ ] Advanced cricket auction rules
-- [ ] Player achievements and achievements badges
-- [ ] Global leaderboards
-- [ ] Reusable auction templates
-- [ ] PDF and Excel report exports
-- [ ] Account recovery
-- [ ] Automatic host replacement
-- [ ] Improved cross-device recovery
-- [ ] Advanced scalability and load testing
-
----
+- [ ] Spectator mode, automatic bidding, mystery auctions and shared-wallet auctions
+- [ ] Advanced cricket auction rules, player achievements, badges and global leaderboards
+- [ ] Reusable auction templates and PDF or Excel reports
+- [ ] Account recovery, automatic host replacement and improved cross-device recovery
+- [ ] Scalability improvements and load testing
 
 ## Release
 
-### Last Raise v1.2.0 — The Auction Arena
+### v1.2.1 — Stability & Multiplayer Experience Update
 
-This version includes competitive multiplayer gameplay, animated
-introductions, live reactions, interactive countdowns, customizable
-audio, responsive navigation and persistent cloud storage.
+This source version adds recovery for missed auction updates, explicit transfer of an active player session, verified room availability and host editing of lobby budgets and timers. Guests can share a display name while retaining separate identities. Results show player departures so the room can see who remains eligible for a rematch.
 
-View available releases through
-[GitHub Releases](https://github.com/mohd-shameem-s/Last-Raise/releases).
+### v1.2.0 — The Auction Arena
 
-Future application updates follow semantic versioning.
-
----
+Introduced the Last Raise identity, animated intro and countdown, live reactions, customizable audio, responsive navigation and persistent cloud storage. Updates follow semantic versioning. See [published releases](https://github.com/mohd-shameem-s/Last-Raise/releases).
 
 ## Contributions
 
-Suggestions, enhancements, feature requests and bug reports
-are welcome.
-
-To contribute:
-
-1. Fork the repository.
-2. Create a feature branch.
-3. Implement and test your changes.
-4. Commit your changes.
-5. Submit a pull request.
-
-Report issues through
-[GitHub Issues](https://github.com/mohd-shameem-s/Last-Raise/issues).
-
----
+Fork the repository, create a feature branch, implement and test your changes, commit and open a pull request. Suggestions, feature requests and bug reports are welcome through [GitHub Issues](https://github.com/mohd-shameem-s/Last-Raise/issues).
 
 ## Disclaimer
 
-Last Raise is designed exclusively for entertainment, friendly
-competition and educational purposes.
-
-All currencies, wallets, items, bids and transactions are virtual.
-
-No real-money payments, gambling or financial transactions
-are supported.
-
----
+Last Raise is for entertainment, friendly competition and education. All currencies, wallets, items, bids and transactions are virtual. The game does not support real-money payments, gambling or financial transactions.
 
 ## Developer
 
-**Mohammed Shameem S**
-
-[![GitHub](https://img.shields.io/badge/GitHub-mohd--shameem--s-181717?style=for-the-badge&logo=github)](https://github.com/mohd-shameem-s)
+**Mohammed Shameem S** · [GitHub profile](https://github.com/mohd-shameem-s)
 
 ---
 
@@ -677,22 +324,14 @@ are supported.
 
 <img src="static/favicon.png" alt="Last Raise" width="48">
 
-### Last Raise
+**Last Raise — The Auction Arena**
 
-**The Auction Arena**
+One More Bid. One More Chance.
 
-**One More Bid. One More Chance.**
-
-Create • Connect • Compete • Win
-
-[Play Now](https://last-raise.vercel.app) •
-[Source Code](https://github.com/mohd-shameem-s/Last-Raise) •
-[Releases](https://github.com/mohd-shameem-s/Last-Raise/releases)
-
-If you enjoy Last Raise, consider giving the repository a ⭐.
+[Play Now](https://last-raise.vercel.app) · [Source Code](https://github.com/mohd-shameem-s/Last-Raise) · [Releases](https://github.com/mohd-shameem-s/Last-Raise/releases)
 
 **Virtual bids. Real excitement. No real money.**
 
-© 2027 Last Raise
+© 2027 Last Raise · v1.2.1
 
 </div>

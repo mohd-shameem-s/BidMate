@@ -40,8 +40,6 @@ def test_shared_deadline_logic_without_background_timer(tmp_path, monkeypatch):
         finally:
             conn.close()
 
-    with fixture_db() as conn:
-        conn.execute("ALTER TABLE rooms ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
     monkeypatch.setattr(main, "db", fixture_db)
     monkeypatch.setattr(main, "DATABASE_URL", "fixture")
     monkeypatch.setattr(main, "START_DELAY_SECONDS", 5)
@@ -65,6 +63,19 @@ def test_shared_deadline_logic_without_background_timer(tmp_path, monkeypatch):
         update, _ = main.cloud_room_update(room["code"], friend["token"], revision)
         assert update["start_remaining_ms"] == 0
         assert main.cloud_room_update(room["code"], "invalid", revision) == (None, None)
+        before_pause = revision
+        assert client.post(path_api + "/control/pause", headers=host).status_code == 200
+        poll = client.get(path_api + "/sync", headers=member, params={"revision": before_pause})
+        assert poll.status_code == 200 and poll.headers["cache-control"] == "no-store"
+        assert poll.json()["transport"] == "http"
+        paused = poll.json()["data"]
+        assert paused["room"]["status"] == "paused"
+        assert paused["room"]["revision"] > before_pause
+        assert client.post(path_api + "/control/resume", headers=host).status_code == 200
+        recovered = client.get(path_api + "/sync", headers=member, params={"revision": paused["room"]["revision"]}).json()
+        assert recovered["data"]["room"]["status"] == "live"
+        assert client.get(path_api + "/sync").status_code == 401
+        assert client.get(path_api + "/sync", headers={"Authorization": "Bearer wrong"}).status_code == 401
         item = state["items"][0]["id"]
         assert client.post(path_api + f"/bid?item_id={item}&round_no=1&amount=100", headers=host).status_code == 200
         update, _ = main.cloud_room_update(room["code"], friend["token"], revision)
@@ -72,7 +83,7 @@ def test_shared_deadline_logic_without_background_timer(tmp_path, monkeypatch):
         assert update["data"]["room"]["revision"] > revision
         with fixture_db() as db:
             db.execute("UPDATE rooms SET auction_ends_at=? WHERE code=?", (main.iso(main.now_utc() - timedelta(seconds=1)), room["code"]))
-        state = client.get(path_api, headers=member).json()
+        state = client.get(path_api + "/sync", headers=member).json()["data"]
         assert state["room"]["status"] == "finished"
         assert state["purchases"][0]["final_price"] == 100
         assert client.get(path_api, headers=host).json()["purchases"] == state["purchases"]
