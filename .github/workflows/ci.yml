@@ -40,3 +40,6 @@ jobs:
           node tests/audio.test.cjs
           node tests/audio_preview.test.cjs
           node tests/navigation.test.cjs
+          node tests/layout_refinement.test.cjs
+          node tests/sync_recovery.test.cjs
+          node tests/session_lobby.test.cjs
